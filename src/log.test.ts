@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { conjugate } from './conjugaison';
 import { solve } from './division';
-import { lastBackupAt, parseJsonl, stamp, summarizeDivisionRuns, summarizeRuns, toJsonl, type Entry, type NewEntry } from './log';
+import { lastBackupAt, parseJsonl, stamp, summarizeConjugaisonRuns, summarizeDivisionRuns, summarizeRuns, toJsonl, type Entry, type NewEntry } from './log';
 
 const ctx = { tz: 'Europe/Vienna', appVersion: 'test', school: { year: '2026-27', class: 'CM1' } };
 let n = 0;
@@ -144,5 +145,50 @@ describe('summarizeDivisionRuns', () => {
   it('ignores division entries in sprint summaries and vice versa', () => {
     expect(summarizeRuns([start])).toEqual([]);
     expect(summarizeDivisionRuns(run('r1', 0, 'reel', [12]))).toEqual([]);
+  });
+});
+
+describe('summarizeConjugaisonRuns', () => {
+  const ex = [conjugate('chanter', 'present'), conjugate('aller', 'passe_compose')];
+  const start = at(40, {
+    type: 'conjugaison_started',
+    runId: 'c1',
+    skill: { id: 'conjugaison', version: 1 },
+    mode: 'essai',
+    difficulty: 'facile',
+    tense: 'present',
+    exercises: ex,
+  });
+  function answer(exercise: number, line: number, text: string, attempt = 1): Entry {
+    const l = ex[exercise]!.lines[line]!;
+    const correct = l.accepted.includes(text);
+    return at(40, {
+      type: 'conjugaison_answered',
+      runId: 'c1',
+      exercise,
+      line,
+      subject: l.subject,
+      answer: text,
+      correct,
+      attempt,
+      hint: correct ? null : 'hint',
+      ms: 2000,
+    });
+  }
+
+  it('counts a verb as perfect only if every line was right the first time', () => {
+    const tries: Entry[] = [];
+    ex[0]!.lines.forEach((l, i) => tries.push(answer(0, i, l.accepted[0]!)));
+    tries.push(answer(1, 0, 'ai allé'));
+    ex[1]!.lines.forEach((l, i) => tries.push(answer(1, i, l.accepted[1]!, i === 0 ? 2 : 1)));
+    const [r] = summarizeConjugaisonRuns([start, ...tries]);
+    expect(r!.done).toBe(2);
+    expect(r!.perfect).toBe(1);
+    expect(r!.tries[1]![0]!.answer).toBe('ai allé');
+  });
+
+  it('does not count an unfinished verb as done', () => {
+    const [r] = summarizeConjugaisonRuns([start, answer(0, 0, 'chante')]);
+    expect(r!.done).toBe(0);
   });
 });

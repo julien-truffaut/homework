@@ -49,5 +49,37 @@ export const DIVISION = {
   wrongBeforeAnswer: 2,
 } as const;
 
+export const CONJUGAISON = {
+  /** Permanent skill ID: never reuse. Bump the version if the exercise changes meaning. */
+  skillId: 'conjugaison',
+  skillVersion: 1,
+  /** Number of verbs in a session. No timer. */
+  sizes: [1, 3, 5] as const,
+  /** Verbs drawn for each switch position. Each must be known to conjugaison.ts. */
+  verbs: {
+    /** Facile = regular: -er (1st group, -ger / -cer included) and -ir like finir (2nd group). */
+    facile: [
+      'chanter', 'jouer', 'parler', 'aimer', 'regarder', 'écouter', 'danser', 'travailler',
+      'donner', 'porter', 'montrer', 'trouver', 'penser', 'demander', 'chercher', 'marcher',
+      'sauter', 'fermer', 'gagner', 'habiter', 'laver', 'préparer', 'raconter', 'rêver',
+      'tourner', 'dessiner', 'garder', 'apporter', 'inviter', 'oublier', 'crier', 'coller',
+      'arriver', 'tomber', 'rester', 'entrer', 'rentrer', 'monter',
+      'manger', 'nager', 'ranger', 'bouger', 'partager', 'voyager', 'plonger',
+      'commencer', 'lancer', 'placer', 'avancer', 'effacer',
+      'finir', 'choisir', 'grandir', 'réussir', 'remplir', 'obéir', 'réfléchir', 'rougir',
+      'applaudir', 'punir', 'salir', 'nourrir', 'bâtir',
+    ],
+    /** Difficile = irregular (3rd group, être, avoir). */
+    difficile: [
+      'être', 'avoir', 'aller', 'faire', 'dire', 'venir', 'pouvoir', 'voir', 'vouloir', 'prendre', 'partir',
+      'mettre', 'lire', 'écrire', 'savoir', 'devoir', 'courir', 'sortir', 'dormir', 'boire', 'comprendre',
+      'apprendre', 'descendre', 'entendre', 'attendre', 'répondre', 'tenir', 'devenir', 'revenir', 'ouvrir',
+      'offrir', 'recevoir', 'croire',
+    ],
+  },
+  /** After this many wrong tries on a line, the hint gives the answer. */
+  wrongBeforeAnswer: 2,
+} as const;
+
 /** Show the backup reminder when the last backup is older than this. */
 export const BACKUP_REMINDER_DAYS = 7;

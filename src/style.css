@@ -144,3 +144,24 @@ main.divrun { max-width: 1100px; }
 @keyframes nudge { 50% { transform: translateY(6px); } }
 .cell.drop { animation: drop 0.6s ease-out; }
 @keyframes drop { from { transform: translateY(calc(var(--rows) * -1.25em)); } }
+
+/* conjugaison */
+.choice.compact { min-width: 0; padding: 14px 20px; font-size: 24px; }
+.conjrun { gap: 14px; }
+.conjhead { font-size: 40px; text-align: center; }
+.conjhead .verb { font-weight: 800; color: var(--accent); }
+.conj { border-collapse: collapse; font-size: 30px; background: white; border-radius: 16px; overflow: hidden; min-width: min(100%, 460px); }
+.conj td { padding: 6px 18px; border-bottom: 1px solid var(--soft); height: 1.6em; }
+.conj td.who, .answers td.who { opacity: 0.6; text-align: right; width: 1%; white-space: nowrap; }
+.conj tr.cur { background: var(--soft); }
+.conj tr.bad td:not(.who) { color: var(--bad); }
+.conjform { display: flex; gap: 12px; align-items: center; width: min(100%, 560px); }
+.conjform[hidden] { display: none; }
+.conjform .who { font-size: 30px; white-space: nowrap; }
+.conjform input {
+  flex: 1; min-width: 0; font: inherit; font-size: 30px; padding: 10px 14px;
+  border: 3px solid var(--accent); border-radius: 14px; background: white; color: var(--ink);
+  -webkit-user-select: text; user-select: text;
+}
+.go.small { padding: 12px 24px; font-size: 24px; border-radius: 16px; }
+.answers td.wrongs { color: var(--bad); }

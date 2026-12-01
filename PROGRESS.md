@@ -2,6 +2,13 @@
 
 ## Status (2026-12-01)
 
+**v0.6: conjugaison** (new, not tried on the iPad yet)
+- Third tab on the home screen: Conjugaison ✏️
+- Tense chosen on the home screen (présent, imparfait, passé composé) or « Au hasard » (a random tense per verb, the default), then random verbs; he types the verb for je, tu, il/elle, nous, vous, ils/elles with the iPad keyboard (autocorrect off)
+- Each line checked on Return; wrong → hint that fits the mistake (accents, ending, auxiliary, agreement…), 2nd wrong → the answer, he types it to go on
+- Facile = regular verbs (-er, -ger/-cer included, and -ir like finir), Difficile = irregular verbs (être, avoir, aller, faire…); about 50 verbs each; 1 · 3 · 5 verbs per session, score = verbs sans faute
+- History shows each verb's lines with his wrong tries
+
 **v0.5: division posée** (new, not tried on the iPad yet)
 - Home has two tabs: Multiplications ⚡ / Divisions ➗
 - Potence layout (as on Wikipedia "Division posée"): he fills quotient digit → product → remainder, then taps the next dividend digit to bring it down (it slides down next to the remainder)
@@ -21,6 +28,8 @@
 
 - Julien tries it with his son on the iPad; adjust from what they find.
 - Division: check against how his teacher writes it (does she write the "−0" line when a quotient digit is 0? does she want the subtraction written, or only the remainder?).
+- Conjugaison: check on the iPad that the keyboard stays open from one line to the next, and that autocorrect doesn't fix his spelling.
+- Conjugaison later: verbs that change inside the stem (appeler, jeter, acheter, payer, envoyer), more tenses (futur, passé simple…).
 - Not built yet: restore from a backup file, parent screen, skill tracker, other opérations posées (addition, multiplication), retenues, Padlet checklist, points.
 
 ## Decisions log
@@ -34,4 +43,5 @@
 - 2026-11-15 Essai gets 50% more time than Pour de vrai.
 - 2026-12-01 Division posée: one step = one number (quotient digit, product, remainder), checked on OK. He brings each digit down himself by tapping it, so he remembers to do it on paper; a wrong tap is a mistake like any other step. A step is judged on the first try; he must fix it before going on, so the layout below always stays right.
 - 2026-12-01 Division: always write the product, even "−0" when the quotient digit is 0 (as in the Wikipedia picture).
+- 2026-12-01 Conjugaison: Facile means regular, Difficile means irregular. Conjugations come from rules + hand-written tables, all checked by tests (no AI). He types only the verb; typing the pronoun too is accepted. Accents count. With être, both agreements are right (allé / allée).
 - Deferred until v1 works: points/rewards, session length.

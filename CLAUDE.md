@@ -7,6 +7,7 @@
 - `src/config.ts` — the dials (sizes, pace, tables, school year). Try here first.
 - `src/sprint.ts` — multiplication sprint rules. Pure, no DOM, randomness injected.
 - `src/division.ts` — division posée rules (cycles, steps, hints). Pure. `src/divisionView.ts` draws the potence.
+- `src/conjugaison.ts` — conjugation rules + irregular tables + hints. Pure. Verb lists in `config.ts`.
 - `src/log.ts` — the history entry format + pure functions over it (runs, backup file).
 - `src/store.ts` — IndexedDB storage of the log on the iPad.
 - `src/main.ts` — screens and wiring.

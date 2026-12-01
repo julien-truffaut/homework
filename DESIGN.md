@@ -1,6 +1,6 @@
 # Homework app: design
 
-Status: multiplication sprint and division posée built. Last updated 2026-12-01.
+Status: multiplication sprint, division posée and conjugaison built. Last updated 2026-12-01.
 
 ## Goal
 
@@ -140,6 +140,29 @@ He works step by step, the way the teacher expects:
 
 Each step is its own box and is checked on its own.
 
+## Conjugaison (built, v0.6)
+
+The tense is chosen on the home screen, or drawn at random; verbs are drawn at random. He writes the verb for each subject, one line at a time.
+
+```
+aller à l'imparfait
+      j'  allais
+      tu  allais
+il / elle  allait
+    nous  allions
+    vous  alliez
+ils / elles allaient
+```
+
+- **Tenses:** présent, imparfait, passé composé. On the home screen: one tense for the whole session (e.g. the one the class is working on), or **Au hasard** (the default): a random tense for each verb.
+- **Verbs** (in `config.ts`): **Facile** = regular: 1st group (-er, including -ger / -cer: nous mangeons, nous commençons) and 2nd group (finir). **Difficile** = irregular: être, avoir, aller, faire, dire, venir, prendre… Verbs that change inside the stem (appeler, acheter, payer) are left out for now.
+- **Where the answers come from:** rules for regular verbs, hand-written présent tables for irregular ones. The imparfait is built from "nous" at the présent (nous faisons → je faisais; être → j'étais). The passé composé is avoir or être at the présent + the participle. Tests check every verb in every tense.
+- **What he types:** only the verb ("allais", "suis allé"); the pronoun is shown, with "j'" before a vowel. Typing the pronoun too is accepted. Case and extra spaces don't matter; **accents do**. With être, the participle agrees, so both "allé" and "allée" are right for je / tu / il-elle, "allés" or "allées" for nous / ils-elles, any of them for vous.
+- **Mistakes:** each line is checked on Return. A wrong line gets a hint that fits it: accents only ("Presque ! Regarde bien les accents."), ending ("Avec « tu », le verbe finit par -s"), imparfait stem ("Pars de « nous faisons »…"), passé composé auxiliary or agreement. The second wrong try gives the answer; he types it to go on. A line counts as a mistake if the first try was wrong.
+- **Score:** verbs *sans faute*. No timer.
+- **Recorded:** the tense and the full exercises with every accepted answer (`conjugaison_started`), every try exactly as typed (`conjugaison_answered`), and the end (`conjugaison_finished`).
+- **Input:** the iPad keyboard, with autocorrect, capitals and spellcheck turned off so it never fixes his spelling. The text box stays the same from line to line so the keyboard stays open.
+
 ## How he answers (input)
 
 The answer is stored as **the value in each box** (each digit, each retenue, each fraction step), whatever way he entered it. Alongside it we keep the **raw input** (key presses now, Pencil strokes later), so we can replay exactly what he did.
@@ -210,9 +233,8 @@ The goal is to open the app in 2030 and see how he did on 312 × 56 in CM1.
 
 To be defined.
 
-## Later: conjugaison and dictée
+## Later: dictée
 
-- **Conjugaison** fits the same skill model: one skill per tense and verb group.
 - **Dictée**: the app reads the text aloud, he writes it, and the app highlights mistakes by type (agreement, accents, homophones).
 
 ## Tech direction

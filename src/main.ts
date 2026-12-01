@@ -1,6 +1,16 @@
 // Screens and wiring. Rules live in sprint.ts, the history format in log.ts.
 import './style.css';
-import { APP_VERSION, BACKUP_REMINDER_DAYS, DIVISION, SCHOOL, SPRINT } from './config';
+import { APP_VERSION, BACKUP_REMINDER_DAYS, CONJUGAISON, DIVISION, SCHOOL, SPRINT } from './config';
+import {
+  hintFor as conjHint,
+  isRight,
+  makeConjugations,
+  TENSES,
+  verbPart,
+  type Conjugation,
+  type Tense,
+  type TenseChoice,
+} from './conjugaison';
 import { dividendDigit, hintFor, makeDivisions, maxDigits, stepText, type Division, type StepKind } from './division';
 import { potenceHtml, type BoxView } from './divisionView';
 import { isCorrect, makeQuestions, tablesFor, timeLimitSeconds, type Difficulty, type Level, type Question } from './sprint';
@@ -8,9 +18,11 @@ import {
   lastBackupAt,
   stamp,
   stepsWithMistakes,
+  summarizeConjugaisonRuns,
   summarizeDivisionRuns,
   summarizeRuns,
   toJsonl,
+  type ConjugaisonRun,
   type DivisionFinishReason,
   type DivisionRun,
   type Entry,
@@ -69,8 +81,22 @@ if (!(SPRINT.sizes as readonly number[]).includes(size)) size = SPRINT.sizes[0];
 let difficulty: Difficulty = pref('difficulty', 'facile') === 'difficile' ? 'difficile' : 'facile';
 let withTwelve = pref('twelve', 'no') === 'yes';
 let historyTab: Mode = 'reel';
-type Exercise = 'mult' | 'div';
-let exercise: Exercise = pref('exercise', 'mult') === 'div' ? 'div' : 'mult';
+type Exercise = 'mult' | 'div' | 'conj';
+const EXERCISES: readonly Exercise[] = ['mult', 'div', 'conj'];
+function asExercise(s: string | undefined): Exercise {
+  return EXERCISES.find((e) => e === s) ?? 'mult';
+}
+let exercise: Exercise = asExercise(pref('exercise', 'mult'));
+let conjSize: number = Number(pref('conj.size', '3'));
+if (!(CONJUGAISON.sizes as readonly number[]).includes(conjSize)) conjSize = CONJUGAISON.sizes[1];
+const TENSE_CHOICES: readonly TenseChoice[] = ['random', ...TENSES];
+const TENSE_BUTTON: Record<TenseChoice, string> = {
+  random: 'Au hasard 🎲',
+  present: 'Présent',
+  imparfait: 'Imparfait',
+  passe_compose: 'Passé composé',
+};
+let conjTense: TenseChoice = TENSE_CHOICES.find((t) => t === pref('conj.tense', 'random')) ?? 'random';
 let divSize: number = Number(pref('div.size', '3'));
 if (!(DIVISION.sizes as readonly number[]).includes(divSize)) divSize = DIVISION.sizes[1];
 let twoDigitDivisor = pref('div.two', 'no') === 'yes';
@@ -104,7 +130,9 @@ function errorBanner(): string {
 // ---------- home ----------
 
 function backupReminder(): string {
-  if (summarizeRuns(entries).length === 0 && summarizeDivisionRuns(entries).length === 0) return '';
+  const any =
+    summarizeRuns(entries).length + summarizeDivisionRuns(entries).length + summarizeConjugaisonRuns(entries).length;
+  if (any === 0) return '';
   const last = lastBackupAt(entries);
   const ageDays = last ? (Date.now() - Date.parse(last)) / 86_400_000 : Infinity;
   if (ageDays < BACKUP_REMINDER_DAYS) return '';
@@ -112,9 +140,23 @@ function backupReminder(): string {
   return `<div class="banner">💾 Pense à sauvegarder (dernière sauvegarde : ${when})</div>`;
 }
 
+const TITLE: Record<Exercise, string> = {
+  mult: 'Multiplications ⚡',
+  div: 'Divisions posées ➗',
+  conj: 'Conjugaison ✏️',
+};
+
 function showHome(): void {
   const isDiv = exercise === 'div';
-  const sizes = isDiv
+  const isConj = exercise === 'conj';
+  const sizes = isConj
+    ? CONJUGAISON.sizes
+        .map(
+          (s) => `<button class="choice ${s === conjSize ? 'on' : ''}" data-size="${s}">
+        <span class="big">${s}</span><span class="small">${s === 1 ? 'verbe' : 'verbes'}</span></button>`,
+        )
+        .join('')
+    : isDiv
     ? DIVISION.sizes
         .map(
           (s) => `<button class="choice ${s === divSize ? 'on' : ''}" data-size="${s}">
@@ -127,21 +169,32 @@ function showHome(): void {
         <span class="big">${s}</span><span class="small">${fmtDuration(timeLimitSeconds(s, mode))}</span></button>`,
         )
         .join('');
-  const option = isDiv
+  const option = isConj
+    ? ''
+    : isDiv
     ? `<label class="link"><input type="checkbox" id="option" ${twoDigitDivisor ? 'checked' : ''}> diviseur à 2 chiffres</label>`
     : `<label class="link"><input type="checkbox" id="option" ${withTwelve ? 'checked' : ''}> table de 12</label>`;
   app.innerHTML = `
     <main class="home">
       ${errorBanner()}${backupReminder()}
       <div class="tabs">
-        <button class="tab ${!isDiv ? 'on' : ''}" data-exercise="mult">Multiplications ⚡</button>
+        <button class="tab ${exercise === 'mult' ? 'on' : ''}" data-exercise="mult">Multiplications ⚡</button>
         <button class="tab ${isDiv ? 'on' : ''}" data-exercise="div">Divisions ➗</button>
+        <button class="tab ${isConj ? 'on' : ''}" data-exercise="conj">Conjugaison ✏️</button>
       </div>
-      <h1>${isDiv ? 'Divisions posées ➗' : 'Multiplications ⚡'}</h1>
+      <h1>${TITLE[exercise]}</h1>
       <div class="row">
         <button class="choice ${mode === 'essai' ? 'on' : ''}" data-mode="essai">Essai</button>
         <button class="choice ${mode === 'reel' ? 'on' : ''}" data-mode="reel">Pour de vrai</button>
       </div>
+      ${
+        isConj
+          ? `<div class="row">${TENSE_CHOICES.map(
+              (t) =>
+                `<button class="choice compact ${t === conjTense ? 'on' : ''}" data-tense="${t}">${TENSE_BUTTON[t]}</button>`,
+            ).join('')}</div>`
+          : ''
+      }
       <div class="row">${sizes}</div>
       <div class="row">
         <button class="choice ${difficulty === 'facile' ? 'on' : ''}" data-difficulty="facile">Facile</button>
@@ -157,7 +210,7 @@ function showHome(): void {
     </main>`;
   app.querySelectorAll<HTMLElement>('[data-exercise]').forEach((el) =>
     el.addEventListener('click', () => {
-      exercise = el.dataset.exercise === 'div' ? 'div' : 'mult';
+      exercise = asExercise(el.dataset.exercise);
       setPref('exercise', exercise);
       showHome();
     }),
@@ -171,7 +224,10 @@ function showHome(): void {
   );
   app.querySelectorAll<HTMLElement>('[data-size]').forEach((el) =>
     el.addEventListener('click', () => {
-      if (isDiv) {
+      if (isConj) {
+        conjSize = Number(el.dataset.size);
+        setPref('conj.size', String(conjSize));
+      } else if (isDiv) {
         divSize = Number(el.dataset.size);
         setPref('div.size', String(divSize));
       } else {
@@ -188,10 +244,17 @@ function showHome(): void {
       showHome();
     }),
   );
-  on('#start', isDiv ? startDivision : startRun);
+  app.querySelectorAll<HTMLElement>('[data-tense]').forEach((el) =>
+    el.addEventListener('click', () => {
+      conjTense = TENSE_CHOICES.find((t) => t === el.dataset.tense) ?? 'random';
+      setPref('conj.tense', conjTense);
+      showHome();
+    }),
+  );
+  on('#start', isConj ? startConj : isDiv ? startDivision : startRun);
   on('#history', showHistory);
   on('#backup', () => void saveBackup());
-  app.querySelector<HTMLInputElement>('#option')!.addEventListener('change', (ev) => {
+  app.querySelector<HTMLInputElement>('#option')?.addEventListener('change', (ev) => {
     const checked = (ev.target as HTMLInputElement).checked;
     if (isDiv) {
       twoDigitDivisor = checked;
@@ -403,7 +466,18 @@ function showHistory(): void {
         <span class="small">${r.finish ? 'sans faute' : 'interrompu'}</span>
       </button></li>`,
     }));
-  const runs = [...sprints, ...divs].sort((x, y) => y.at.localeCompare(x.at));
+  const conjs = summarizeConjugaisonRuns(entries)
+    .filter((r) => r.mode === historyTab)
+    .map((r) => ({
+      at: r.startedAt,
+      html: `<li><button class="runrow" data-conjrun="${r.runId}">
+        <span>${fmtDate(r.startedAt)}</span>
+        <span class="tag ${r.mode}">✏️ ${DIFFICULTY_LABEL[r.difficulty]}</span>
+        <span class="runscore">${r.perfect} / ${r.exercises.length}</span>
+        <span class="small">${r.finish ? 'sans faute' : 'interrompu'}</span>
+      </button></li>`,
+    }));
+  const runs = [...sprints, ...divs, ...conjs].sort((x, y) => y.at.localeCompare(x.at));
   const rows = runs.map((r) => r.html).join('');
   const tab = (m: Mode, label: string) =>
     `<button class="tab ${historyTab === m ? 'on' : ''}" data-tab="${m}">${label}</button>`;
@@ -434,6 +508,12 @@ function showHistory(): void {
     el.addEventListener('click', () => {
       const run = summarizeDivisionRuns(entries).find((r) => r.runId === el.dataset.divrun);
       if (run) showDivisionRun(run);
+    }),
+  );
+  app.querySelectorAll<HTMLElement>('[data-conjrun]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const run = summarizeConjugaisonRuns(entries).find((r) => r.runId === el.dataset.conjrun);
+      if (run) showConjRun(run);
     }),
   );
 }
@@ -762,6 +842,282 @@ function showDivisionRun(r: DivisionRun): void {
   on('#back', showHistory);
 }
 
+// ---------- conjugaison ----------
+// The text box is created once per verb and never replaced, so the iPad keyboard stays open
+// from one line to the next. Only the parts around it are updated.
+
+const TENSE_INTRO: Record<Tense, string> = {
+  present: 'au présent',
+  imparfait: "à l'imparfait",
+  passe_compose: 'au passé composé',
+};
+
+type ConjLive = {
+  runId: string;
+  mode: Mode;
+  difficulty: Difficulty;
+  exercises: Conjugation[];
+  index: number;
+  /** Current line (subject). */
+  line: number;
+  /** What he wrote on each finished line. */
+  written: string[];
+  /** Wrong tries on the current line. */
+  wrong: number;
+  /** Lines of the current verb that had a mistake. */
+  mistakes: Set<number>;
+  hint: { ok: boolean; text: string } | null;
+  shownAt: number;
+  perfect: number;
+  done: number;
+  solved: boolean;
+};
+let conjLive: ConjLive | null = null;
+
+function startConj(): void {
+  const exercises = makeConjugations(Math.random, conjSize, difficulty, conjTense);
+  const runId = uuid();
+  record({
+    type: 'conjugaison_started',
+    runId,
+    skill: { id: CONJUGAISON.skillId, version: CONJUGAISON.skillVersion },
+    mode,
+    difficulty,
+    tense: conjTense,
+    exercises,
+  });
+  conjLive = {
+    runId,
+    mode,
+    difficulty,
+    exercises,
+    index: 0,
+    line: 0,
+    written: [],
+    wrong: 0,
+    mistakes: new Set(),
+    hint: null,
+    shownAt: performance.now(),
+    perfect: 0,
+    done: 0,
+    solved: false,
+  };
+  renderConj();
+}
+
+/** "j'aime" / "tu aimes": label and verb glued the French way. */
+function withLabel(label: string, verbText: string): string {
+  return label === "j'" ? `j'${verbText}` : `${label} ${verbText}`;
+}
+
+function renderConj(): void {
+  if (!conjLive) return;
+  const l = conjLive;
+  const c = l.exercises[l.index]!;
+  app.innerHTML = `
+    <main class="run conjrun">
+      <header>
+        <button class="link" id="stop">Arrêter</button>
+        <span class="tag">${l.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[l.difficulty]}</span>
+        <span class="progress">${l.index + 1} / ${l.exercises.length}</span>
+      </header>
+      <div class="conjhead"><span class="verb">${c.infinitive}</span> <span class="tense">${TENSE_INTRO[c.tense]}</span></div>
+      <table class="conj"><tbody id="lines"></tbody></table>
+      <div class="feedback" id="fb"></div>
+      <form id="conjform" class="conjform" autocomplete="off">
+        <span class="who" id="who"></span>
+        <input id="conjin" type="text" lang="fr" autocomplete="off" autocorrect="off" autocapitalize="none"
+          spellcheck="false" enterkeyhint="go" />
+        <button class="go small" type="submit">OK</button>
+      </form>
+      <div id="conjdone"></div>
+    </main>`;
+  const form = app.querySelector<HTMLFormElement>('#conjform')!;
+  const input = app.querySelector<HTMLInputElement>('#conjin')!;
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (input.value.trim() === '') return;
+    conjSubmit(input.value);
+    input.value = '';
+    if (conjLive && !conjLive.solved) input.focus();
+  });
+  on('#stop', () => finishConj('stopped'));
+  updateConj();
+  input.focus();
+}
+
+function updateConj(): void {
+  if (!conjLive) return;
+  const l = conjLive;
+  const c = l.exercises[l.index]!;
+  const rows = c.lines
+    .map((line, i) => {
+      const done = i < l.line || l.solved;
+      const cur = i === l.line && !l.solved;
+      const text = done ? l.written[i]! : cur ? '…' : '';
+      const cls = [done && l.mistakes.has(i) ? 'bad' : '', cur ? 'cur' : ''].join(' ');
+      return `<tr class="${cls}"><td class="who">${line.label}</td><td>${text}</td></tr>`;
+    })
+    .join('');
+  app.querySelector('#lines')!.innerHTML = rows;
+  const fb = app.querySelector<HTMLElement>('#fb')!;
+  const form = app.querySelector<HTMLFormElement>('#conjform')!;
+  const doneBox = app.querySelector<HTMLElement>('#conjdone')!;
+  if (l.solved) {
+    form.hidden = true;
+    app.querySelector<HTMLInputElement>('#conjin')!.blur();
+    fb.className = 'feedback';
+    fb.textContent = '';
+    const last = l.index + 1 >= l.exercises.length;
+    doneBox.innerHTML = `<div class="solved">
+        <p class="big-ok">${l.mistakes.size === 0 ? 'Sans faute ! ⭐' : 'Terminé ✓'}</p>
+        <button class="go" id="next">${last ? 'Fini !' : 'Suivant →'}</button>
+      </div>`;
+    on('#next', nextConj);
+    return;
+  }
+  const line = c.lines[l.line]!;
+  app.querySelector('#who')!.textContent = line.label;
+  if (l.hint) {
+    fb.className = `feedback ${l.hint.ok ? 'good' : 'bad'}`;
+    fb.textContent = l.hint.text;
+  } else {
+    fb.className = 'feedback';
+    fb.textContent = `Écris le verbe avec « ${line.label === "j'" ? 'je' : line.label} ».`;
+  }
+}
+
+function conjSubmit(text: string): void {
+  if (!conjLive || conjLive.solved) return;
+  const l = conjLive;
+  const c = l.exercises[l.index]!;
+  const line = c.lines[l.line]!;
+  const correct = isRight(line, text);
+  const now = performance.now();
+  const hint = correct ? null : conjHint(c, line, text, l.wrong + 1);
+  record({
+    type: 'conjugaison_answered',
+    runId: l.runId,
+    exercise: l.index,
+    line: l.line,
+    subject: line.subject,
+    answer: text,
+    correct,
+    attempt: l.wrong + 1,
+    hint,
+    ms: Math.round(now - l.shownAt),
+  });
+  l.shownAt = now;
+  if (!correct) {
+    l.wrong++;
+    l.mistakes.add(l.line);
+    l.hint = { ok: false, text: `✗ ${withLabel(line.label, verbPart(line, text))} : ${hint}` };
+    updateConj();
+    return;
+  }
+  l.written[l.line] = verbPart(line, text);
+  l.hint = l.wrong > 0 ? { ok: true, text: '✓ Corrigé !' } : null;
+  l.wrong = 0;
+  l.line++;
+  if (l.line >= c.lines.length) {
+    l.solved = true;
+    l.done++;
+    if (l.mistakes.size === 0) l.perfect++;
+  }
+  updateConj();
+}
+
+function nextConj(): void {
+  if (!conjLive) return;
+  const l = conjLive;
+  if (l.index + 1 >= l.exercises.length) {
+    finishConj('all_done');
+    return;
+  }
+  l.index++;
+  l.line = 0;
+  l.written = [];
+  l.wrong = 0;
+  l.mistakes = new Set();
+  l.hint = null;
+  l.solved = false;
+  l.shownAt = performance.now();
+  renderConj();
+}
+
+function finishConj(reason: DivisionFinishReason): void {
+  if (!conjLive) return;
+  const l = conjLive;
+  conjLive = null;
+  record({
+    type: 'conjugaison_finished',
+    runId: l.runId,
+    reason,
+    perfect: l.perfect,
+    done: l.done,
+    total: l.exercises.length,
+  });
+  const fixed = l.done - l.perfect;
+  const note = l.mode === 'essai' ? `<p class="note">C'était un essai : ça ne compte pas.</p>` : '';
+  app.innerHTML = `
+    <main class="end">
+      ${errorBanner()}
+      <p class="why">${reason === 'all_done' ? 'Tout fini !' : 'Arrêté.'}</p>
+      <div class="score">${l.perfect} / ${l.exercises.length}</div>
+      <p class="why">sans faute${fixed > 0 ? ` · ${fixed} corrigé${fixed > 1 ? 's' : ''}` : ''}</p>
+      ${note}
+      <div class="row">
+        <button class="go" id="again">Rejouer</button>
+        <button class="choice" id="home">Accueil</button>
+      </div>
+    </main>`;
+  on('#again', startConj);
+  on('#home', showHome);
+}
+
+function showConjRun(r: ConjugaisonRun): void {
+  const parts = r.exercises
+    .map((c, i) => {
+      const tries = r.tries[i]!;
+      const rows = c.lines
+        .map((line, k) => {
+          const mine = tries.filter((t) => t.line === k);
+          const right = mine.find((t) => t.correct);
+          const wrong = mine.filter((t) => !t.correct).map((t) => t.answer);
+          const secs = Math.round(mine.reduce((s, t) => s + t.ms, 0) / 1000);
+          return `<tr class="${wrong.length ? 'bad' : ''}">
+            <td class="who">${line.label}</td>
+            <td>${right ? verbPart(line, right.answer) : '—'}</td>
+            <td class="wrongs">${wrong.map((w) => `✗ ${w}`).join(' · ')}</td>
+            <td class="small">${mine.length ? `${secs} s` : ''}</td></tr>`;
+        })
+        .join('');
+      const bad = new Set(tries.filter((t) => !t.correct).map((t) => t.line)).size;
+      const finished = new Set(tries.filter((t) => t.correct).map((t) => t.line)).size === c.lines.length;
+      if (tries.length === 0) {
+        return `<section class="divdetail"><h3>${c.infinitive} ${TENSE_INTRO[c.tense]} <span class="small">pas commencé</span></h3></section>`;
+      }
+      const status = !finished ? 'pas fini' : bad === 0 ? 'sans faute ⭐' : `${bad} ligne${bad > 1 ? 's' : ''} à corriger`;
+      return `<section class="divdetail">
+        <h3>${c.infinitive} ${TENSE_INTRO[c.tense]} <span class="small">${status}</span></h3>
+        <table class="answers"><tbody>${rows}</tbody></table>
+      </section>`;
+    })
+    .join('');
+  const end = r.finish ? { all_done: 'tout fini', stopped: 'arrêté' }[r.finish.reason] : 'interrompu';
+  app.innerHTML = `
+    <main class="history">
+      <header>
+        <button class="link" id="back">← Historique</button>
+        <h2>${r.perfect} / ${r.exercises.length} sans faute</h2>
+        <span class="tag ${r.mode}">${r.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[r.difficulty]}</span>
+      </header>
+      <p class="note">${fmtDate(r.startedAt)} · conjugaison · ${end}</p>
+      ${parts}
+    </main>`;
+  on('#back', showHistory);
+}
+
 // ---------- backup ----------
 
 async function saveBackup(): Promise<void> {
@@ -796,6 +1152,7 @@ document.addEventListener('keydown', (ev) => {
   if (k === null) return;
   if (live) press(k);
   else if (divLive) divPress(k);
+  else if (conjLive?.solved && k === 'OK') nextConj();
 });
 
 // ---------- start ----------
