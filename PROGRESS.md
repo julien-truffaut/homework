@@ -2,6 +2,8 @@
 
 ## Status (2026-12-01)
 
+**v0.7: no more Essai / Pour de vrai.** One way to do each exercise; the history is a single list.
+
 **v0.6: conjugaison** (new, not tried on the iPad yet)
 - Third tab on the home screen: Conjugaison ✏️
 - Tense chosen on the home screen (présent, imparfait, passé composé) or « Au hasard » (a random tense per verb, the default), then random verbs; he types the verb for je, tu, il/elle, nous, vous, ils/elles with the iPad keyboard (autocorrect off)
@@ -18,9 +20,9 @@
 - History lists both exercises; a division run shows each potence with the wrong steps in red and what he typed
 
 **v0.4: multiplication sprint**, live at https://julien-truffaut.github.io/homework/
-- Essai / Pour de vrai, 25 · 50 · 100 questions (1 · 2 · 4 min; essai +50%), tables 0–10 (+12 option)
+- 25 · 50 · 100 questions (1 · 2 · 4 min), tables 0–10 (+12 option)
 - Facile / Difficile switch with set proportions per level (très facile ×0/×10 kept rare); level recorded per question
-- History screen with Pour de vrai / Essais tabs, per-answer detail
+- History screen, per-answer detail
 - Every answer recorded on the iPad; Sauvegarder → JSONL backup; 7-day reminder
 - Installs to the home screen, works offline
 
@@ -44,4 +46,5 @@
 - 2026-12-01 Division posée: one step = one number (quotient digit, product, remainder), checked on OK. He brings each digit down himself by tapping it, so he remembers to do it on paper; a wrong tap is a mistake like any other step. A step is judged on the first try; he must fix it before going on, so the layout below always stays right.
 - 2026-12-01 Division: always write the product, even "−0" when the quotient digit is 0 (as in the Wikipedia picture).
 - 2026-12-01 Conjugaison: Facile means regular, Difficile means irregular. Conjugations come from rules + hand-written tables, all checked by tests (no AI). He types only the verb; typing the pronoun too is accepted. Accents count. With être, both agreements are right (allé / allée).
+- 2026-12-01 Essai / Pour de vrai removed from all exercises: every run counts, the sprint always runs at school pace with no feedback during the run. Old essai runs stay in the history, marked « essai ». New entries keep the `mode` field, always 'reel'.
 - Deferred until v1 works: points/rewards, session length.

@@ -75,12 +75,12 @@ function setPref(key: string, value: string): void {
   }
 }
 
-let mode: Mode = pref('mode', 'essai') === 'reel' ? 'reel' : 'essai';
+/** Essai / Pour de vrai was removed on 2026-12-01: every run is recorded as 'reel'. */
+const mode: Mode = 'reel';
 let size: number = Number(pref('size', '25'));
 if (!(SPRINT.sizes as readonly number[]).includes(size)) size = SPRINT.sizes[0];
 let difficulty: Difficulty = pref('difficulty', 'facile') === 'difficile' ? 'difficile' : 'facile';
 let withTwelve = pref('twelve', 'no') === 'yes';
-let historyTab: Mode = 'reel';
 type Exercise = 'mult' | 'div' | 'conj';
 const EXERCISES: readonly Exercise[] = ['mult', 'div', 'conj'];
 function asExercise(s: string | undefined): Exercise {
@@ -111,6 +111,10 @@ function fmtDuration(sec: number): string {
 }
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+}
+/** Runs from before Essai / Pour de vrai was removed keep their label. */
+function essaiTag(m: Mode): string {
+  return m === 'essai' ? ' · essai' : '';
 }
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { facile: 'Facile', difficile: 'Difficile' };
 const LEVEL_LABEL: Record<Level, string> = { tres_facile: 'TF', facile: 'F', moyen: 'M', difficile: 'D' };
@@ -166,7 +170,7 @@ function showHome(): void {
     : SPRINT.sizes
         .map(
           (s) => `<button class="choice ${s === size ? 'on' : ''}" data-size="${s}">
-        <span class="big">${s}</span><span class="small">${fmtDuration(timeLimitSeconds(s, mode))}</span></button>`,
+        <span class="big">${s}</span><span class="small">${fmtDuration(timeLimitSeconds(s))}</span></button>`,
         )
         .join('');
   const option = isConj
@@ -183,10 +187,6 @@ function showHome(): void {
         <button class="tab ${isConj ? 'on' : ''}" data-exercise="conj">Conjugaison ✏️</button>
       </div>
       <h1>${TITLE[exercise]}</h1>
-      <div class="row">
-        <button class="choice ${mode === 'essai' ? 'on' : ''}" data-mode="essai">Essai</button>
-        <button class="choice ${mode === 'reel' ? 'on' : ''}" data-mode="reel">Pour de vrai</button>
-      </div>
       ${
         isConj
           ? `<div class="row">${TENSE_CHOICES.map(
@@ -212,13 +212,6 @@ function showHome(): void {
     el.addEventListener('click', () => {
       exercise = asExercise(el.dataset.exercise);
       setPref('exercise', exercise);
-      showHome();
-    }),
-  );
-  app.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) =>
-    el.addEventListener('click', () => {
-      mode = el.dataset.mode === 'reel' ? 'reel' : 'essai';
-      setPref('mode', mode);
       showHome();
     }),
   );
@@ -279,7 +272,6 @@ type Live = {
   shownAt: number;
   score: number;
   answered: number;
-  feedback: { ok: boolean; text: string } | null;
   timer: number;
 };
 let live: Live | null = null;
@@ -287,7 +279,7 @@ let live: Live | null = null;
 function startRun(): void {
   const tables = tablesFor(withTwelve);
   const questions = makeQuestions(Math.random, size, tables, difficulty);
-  const limit = timeLimitSeconds(size, mode);
+  const limit = timeLimitSeconds(size);
   const runId = uuid();
   record({
     type: 'sprint_started',
@@ -312,7 +304,6 @@ function startRun(): void {
     shownAt: now,
     score: 0,
     answered: 0,
-    feedback: null,
     timer: window.setInterval(tick, 100),
   };
   renderRun();
@@ -340,18 +331,14 @@ function renderRun(): void {
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK']
     .map((k) => `<button class="key ${k === 'OK' ? 'ok' : ''}" data-key="${k}">${k}</button>`)
     .join('');
-  const fb = l.feedback
-    ? `<div class="feedback ${l.feedback.ok ? 'good' : 'bad'}">${l.feedback.text}</div>`
-    : `<div class="feedback"></div>`;
   app.innerHTML = `
     <main class="run">
       <header>
         <button class="link" id="stop">Arrêter</button>
-        <span class="tag">${l.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[l.difficulty]}</span>
+        <span class="tag">${DIFFICULTY_LABEL[l.difficulty]}</span>
         <span class="progress">${l.index + 1} / ${l.questions.length}</span>
         <span id="clock" class="clock"></span>
       </header>
-      ${fb}
       <div class="question">${q2s(q)} = <span class="answer">${l.typed || '&nbsp;'}</span></div>
       <div class="keypad">${keys}</div>
       <button class="skip" id="skip">Passer</button>
@@ -393,12 +380,6 @@ function answer(value: number | null): void {
   });
   l.answered++;
   if (correct) l.score++;
-  if (l.mode === 'essai') {
-    const full = `${q2s(q)} = ${q.a * q.b}`;
-    l.feedback = correct
-      ? { ok: true, text: `✓ ${full}` }
-      : { ok: false, text: value === null ? `Passé : ${full}` : `✗ ${q2s(q)} ≠ ${value}, c'est ${q.a * q.b}` };
-  }
   l.index++;
   l.typed = '';
   l.shownAt = now;
@@ -425,13 +406,11 @@ function finishRun(reason: FinishReason): void {
 function showEnd(l: Live, reason: FinishReason): void {
   const why =
     reason === 'time' ? "Temps écoulé !" : reason === 'all_answered' ? 'Tout répondu !' : 'Arrêté.';
-  const note = l.mode === 'essai' ? `<p class="note">C'était un essai : ça ne compte pas.</p>` : '';
   app.innerHTML = `
     <main class="end">
       ${errorBanner()}
       <p class="why">${why}</p>
       <div class="score">${l.score} / ${l.questions.length}</div>
-      ${note}
       <div class="row">
         <button class="go" id="again">Rejouer</button>
         <button class="choice" id="home">Accueil</button>
@@ -445,42 +424,37 @@ function showEnd(l: Live, reason: FinishReason): void {
 
 function showHistory(): void {
   const sprints = summarizeRuns(entries)
-    .filter((r) => r.mode === historyTab)
     .map((r) => ({
       at: r.startedAt,
       html: `<li><button class="runrow" data-run="${r.runId}">
         <span>${fmtDate(r.startedAt)}</span>
-        <span class="tag ${r.mode}">⚡ ${DIFFICULTY_LABEL[r.difficulty]}</span>
+        <span class="tag">⚡ ${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
         <span class="runscore">${r.score} / ${r.size}</span>
         <span class="small">${r.finish ? '' : 'interrompu'}</span>
       </button></li>`,
     }));
   const divs = summarizeDivisionRuns(entries)
-    .filter((r) => r.mode === historyTab)
     .map((r) => ({
       at: r.startedAt,
       html: `<li><button class="runrow" data-divrun="${r.runId}">
         <span>${fmtDate(r.startedAt)}</span>
-        <span class="tag ${r.mode}">➗ ${DIFFICULTY_LABEL[r.difficulty]}${r.twoDigitDivisor ? ' · 2 ch.' : ''}</span>
+        <span class="tag">➗ ${DIFFICULTY_LABEL[r.difficulty]}${r.twoDigitDivisor ? ' · 2 ch.' : ''}${essaiTag(r.mode)}</span>
         <span class="runscore">${r.perfect} / ${r.exercises.length}</span>
         <span class="small">${r.finish ? 'sans faute' : 'interrompu'}</span>
       </button></li>`,
     }));
   const conjs = summarizeConjugaisonRuns(entries)
-    .filter((r) => r.mode === historyTab)
     .map((r) => ({
       at: r.startedAt,
       html: `<li><button class="runrow" data-conjrun="${r.runId}">
         <span>${fmtDate(r.startedAt)}</span>
-        <span class="tag ${r.mode}">✏️ ${DIFFICULTY_LABEL[r.difficulty]}</span>
+        <span class="tag">✏️ ${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
         <span class="runscore">${r.perfect} / ${r.exercises.length}</span>
         <span class="small">${r.finish ? 'sans faute' : 'interrompu'}</span>
       </button></li>`,
     }));
   const runs = [...sprints, ...divs, ...conjs].sort((x, y) => y.at.localeCompare(x.at));
   const rows = runs.map((r) => r.html).join('');
-  const tab = (m: Mode, label: string) =>
-    `<button class="tab ${historyTab === m ? 'on' : ''}" data-tab="${m}">${label}</button>`;
   app.innerHTML = `
     <main class="history">
       <header>
@@ -488,16 +462,9 @@ function showHistory(): void {
         <h2>Historique</h2>
         <span></span>
       </header>
-      <div class="tabs">${tab('reel', 'Pour de vrai')}${tab('essai', 'Essais')}</div>
       ${runs.length ? `<ul class="runs">${rows}</ul>` : '<p class="note">Rien pour le moment.</p>'}
     </main>`;
   on('#home', showHome);
-  app.querySelectorAll<HTMLElement>('[data-tab]').forEach((el) =>
-    el.addEventListener('click', () => {
-      historyTab = el.dataset.tab === 'essai' ? 'essai' : 'reel';
-      showHistory();
-    }),
-  );
   app.querySelectorAll<HTMLElement>('[data-run]').forEach((el) =>
     el.addEventListener('click', () => {
       const run = summarizeRuns(entries).find((r) => r.runId === el.dataset.run);
@@ -535,7 +502,7 @@ function showRun(r: Run): void {
       <header>
         <button class="link" id="back">← Historique</button>
         <h2>${r.score} / ${r.size}</h2>
-        <span class="tag ${r.mode}">${r.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[r.difficulty]}</span>
+        <span class="tag">${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
       </header>
       <p class="note">${fmtDate(r.startedAt)} · ${fmtDuration(r.timeLimitSec)} · ${end}</p>
       <table class="answers"><thead><tr><th>#</th><th>Calcul</th><th>Niveau</th><th>Réponse</th><th></th><th>Temps</th></tr></thead>
@@ -665,7 +632,7 @@ function renderDivision(): void {
     <main class="run divrun">
       <header>
         <button class="link" id="stop">Arrêter</button>
-        <span class="tag">${l.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[l.difficulty]}</span>
+        <span class="tag">${DIFFICULTY_LABEL[l.difficulty]}</span>
         <span class="progress">${l.index + 1} / ${l.exercises.length}</span>
       </header>
       ${hint}
@@ -781,14 +748,12 @@ function finishDivision(reason: DivisionFinishReason): void {
     done: l.done,
     total: l.exercises.length,
   });
-  const note = l.mode === 'essai' ? `<p class="note">C'était un essai : ça ne compte pas.</p>` : '';
   app.innerHTML = `
     <main class="end">
       ${errorBanner()}
       <p class="why">${reason === 'all_done' ? 'Tout fini !' : 'Arrêté.'}</p>
       <div class="score">${l.perfect} / ${l.exercises.length}</div>
       <p class="why">sans faute${l.done > l.perfect ? ` · ${l.done - l.perfect} corrigée${l.done - l.perfect > 1 ? 's' : ''}` : ''}</p>
-      ${note}
       <div class="row">
         <button class="go" id="again">Rejouer</button>
         <button class="choice" id="home">Accueil</button>
@@ -834,7 +799,7 @@ function showDivisionRun(r: DivisionRun): void {
       <header>
         <button class="link" id="back">← Historique</button>
         <h2>${r.perfect} / ${r.exercises.length} sans faute</h2>
-        <span class="tag ${r.mode}">${r.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[r.difficulty]}</span>
+        <span class="tag">${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
       </header>
       <p class="note">${fmtDate(r.startedAt)} · divisions posées${r.twoDigitDivisor ? ' (diviseur à 2 chiffres)' : ''} · ${end}</p>
       ${parts}
@@ -918,7 +883,7 @@ function renderConj(): void {
     <main class="run conjrun">
       <header>
         <button class="link" id="stop">Arrêter</button>
-        <span class="tag">${l.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[l.difficulty]}</span>
+        <span class="tag">${DIFFICULTY_LABEL[l.difficulty]}</span>
         <span class="progress">${l.index + 1} / ${l.exercises.length}</span>
       </header>
       <div class="conjhead"><span class="verb">${c.infinitive}</span> <span class="tense">${TENSE_INTRO[c.tense]}</span></div>
@@ -1058,14 +1023,12 @@ function finishConj(reason: DivisionFinishReason): void {
     total: l.exercises.length,
   });
   const fixed = l.done - l.perfect;
-  const note = l.mode === 'essai' ? `<p class="note">C'était un essai : ça ne compte pas.</p>` : '';
   app.innerHTML = `
     <main class="end">
       ${errorBanner()}
       <p class="why">${reason === 'all_done' ? 'Tout fini !' : 'Arrêté.'}</p>
       <div class="score">${l.perfect} / ${l.exercises.length}</div>
       <p class="why">sans faute${fixed > 0 ? ` · ${fixed} corrigé${fixed > 1 ? 's' : ''}` : ''}</p>
-      ${note}
       <div class="row">
         <button class="go" id="again">Rejouer</button>
         <button class="choice" id="home">Accueil</button>
@@ -1110,7 +1073,7 @@ function showConjRun(r: ConjugaisonRun): void {
       <header>
         <button class="link" id="back">← Historique</button>
         <h2>${r.perfect} / ${r.exercises.length} sans faute</h2>
-        <span class="tag ${r.mode}">${r.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[r.difficulty]}</span>
+        <span class="tag">${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
       </header>
       <p class="note">${fmtDate(r.startedAt)} · conjugaison · ${end}</p>
       ${parts}

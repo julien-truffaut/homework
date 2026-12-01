@@ -62,7 +62,6 @@ footer { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; mar
   display: flex; align-items: center; gap: 16px; width: 100%; justify-content: space-between;
 }
 .tag { background: var(--soft); border-radius: 999px; padding: 4px 12px; font-size: 16px; }
-.tag.reel { background: var(--accent); color: white; }
 .progress { font-size: 20px; }
 .clock { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 90px; text-align: right; }
 .clock.hurry { color: var(--bad); }

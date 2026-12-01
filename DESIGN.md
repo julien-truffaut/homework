@@ -17,7 +17,7 @@ Everything he does is kept permanently, so that years from now we can look back 
 
 1. **History is permanent.** Every exercise and every answer is stored and never changed or deleted.
 2. **For written calculations, the process matters more than the final answer.** Every step is checked and recorded. A right final answer with a wrong step is not a success, and a slip at the very end after good steps is not a failure. **Speed drills are the exception:** they are judged only on the final score.
-3. **Every exercise can be done as a trial (*essai*).** A trial is recorded and marked as a trial, but it is never scored as a result and never counts toward progress or points. He can try without being judged.
+3. **No separate trial mode.** Every run counts the same way. (An *essai* mode existed until 2026-12-01; runs recorded as essai keep that mark in the history.)
 4. **Code makes and checks the exercises, not AI.** Maths answers must be checked exactly, every time.
 5. **How he answers is separate from what the exercise is.** Keypad today, other input methods later, without changing the exercises.
 6. **Start simple.** Add things when we need them.
@@ -47,7 +47,7 @@ The app uses French notation: decimal comma, × for multiplication.
 
 Modelled on the school sheet "100 calculs en 4 minutes": as many correct multiplications as possible before time runs out.
 
-- **Size:** 25, 50 or 100 questions, at the school pace of 2.4 s per question: 1 min, 2 min, 4 min. **Essai gets 50% more time:** 1 min 30, 3 min, 6 min.
+- **Size:** 25, 50 or 100 questions, at the school pace of 2.4 s per question: 1 min, 2 min, 4 min.
 - **Questions:** one factor from the tables 0 to 10 (×12 as an option), the other from 0 to 10, random order, never the same question twice in a row.
 - **Difficulty switch: Facile / Difficile.** Each fact has a general level:
   - *Très facile*: ×0 or ×10 (3 × 0, 10 × 7)
@@ -61,9 +61,9 @@ Modelled on the school sheet "100 calculs en 4 minutes": as many correct multipl
 - **Later: his own difficulty**, learned from his recorded times and mistakes (his 3 mistakes on the school sheet were all ×0, which counts as "facile" in general).
 - **Run:** one question at a time, number keypad + OK, **Passer** to skip, countdown, **Arrêter** to stop.
 - **Score:** correct answers only. Wrong and skipped answers are worth 0. Judged on the score alone.
-- **Essai:** ✓ or ✗ with the correct answer after each question, and the score is shown but not counted. **Pour de vrai:** no feedback until the score at the end.
+- **No feedback during the run:** the score comes at the end.
 - **Recorded quietly:** every question, his answer (or skipped), right/wrong, time taken. Not shown during the run.
-- **History screen:** two tabs, *Pour de vrai* and *Essais*, each listing runs with date, difficulty and score. Tap a run to see every answer with its level.
+- **History screen:** one list of runs (all exercises) with date, difficulty and score; old essai runs are marked « essai ». Tap a run to see every answer with its level.
 
 ## Exercises are written out in full
 
@@ -128,7 +128,6 @@ The *potence*, as in the Wikipedia picture: dividend on the left, divisor on the
 - **Score:** divisions *sans faute* (every step right the first time). No timer.
 - **Levels:** Facile 3-digit ÷ 1-digit, Difficile 4-digit ÷ 1-digit. Option: divisor with 2 digits (11–99). Always at least two cycles.
 - **Recorded:** the full exercise with every expected step at the start (`division_started`), every try at every step (`division_step`: answer, expected, attempt, hint shown, time; for a bring down, answer and expected are dividend columns, 0 = leftmost), and the end (`division_finished`).
-- **Essai / Pour de vrai:** same screen, same hints; essai is recorded but doesn't count.
 
 ### Fractions
 
