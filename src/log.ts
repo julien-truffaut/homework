@@ -1,5 +1,6 @@
 // The history log: a list of entries that only grows. Never edit or delete an entry.
 // This format is the long-term archive (see DESIGN.md "History"): add fields, never rename or remove them.
+import type { Division, StepKind } from './division';
 import type { Difficulty, Question } from './sprint';
 
 export type Mode = 'essai' | 'reel';
@@ -53,7 +54,60 @@ export type SprintFinished = Base & {
 
 export type BackupSaved = Base & { type: 'backup_saved'; entries: number };
 
-export type Entry = SprintStarted | SprintAnswered | SprintFinished | BackupSaved;
+/** Added in v0.5: division posée. */
+export type DivisionStarted = Base & {
+  type: 'division_started';
+  runId: string;
+  skill: { id: string; version: number };
+  mode: Mode;
+  difficulty: Difficulty;
+  twoDigitDivisor: boolean;
+  /** Complete exercises with every expected step, stored so they never need regenerating. */
+  exercises: Division[];
+};
+
+/** One try at one step (a box). A step he gets wrong then fixes has several of these. */
+export type DivisionStep = Base & {
+  type: 'division_step';
+  runId: string;
+  /** Index in `exercises`. */
+  exercise: number;
+  /** Index in the exercise's `steps`. */
+  step: number;
+  kind: StepKind;
+  /** For 'bring_down': the dividend column (0 = leftmost) for both `expected` and `answer`. */
+  expected: number;
+  answer: number;
+  correct: boolean;
+  /** 1 for the first try at this step. */
+  attempt: number;
+  /** Hint shown after a wrong answer, null when right. */
+  hint: string | null;
+  /** Time since the box became active (first try) or since the previous try. */
+  ms: number;
+};
+
+export type DivisionFinishReason = 'all_done' | 'stopped';
+
+export type DivisionFinished = Base & {
+  type: 'division_finished';
+  runId: string;
+  reason: DivisionFinishReason;
+  /** Divisions completed with every step right on the first try. */
+  perfect: number;
+  /** Divisions completed. */
+  done: number;
+  total: number;
+};
+
+export type Entry =
+  | SprintStarted
+  | SprintAnswered
+  | SprintFinished
+  | BackupSaved
+  | DivisionStarted
+  | DivisionStep
+  | DivisionFinished;
 
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type NewEntry = DistOmit<Entry, keyof Base>;
@@ -104,6 +158,66 @@ export function summarizeRuns(entries: readonly Entry[]): Run[] {
   for (const r of runs.values()) {
     r.answers.sort((x, y) => x.index - y.index);
     r.score = r.finish ? r.finish.score : r.answers.filter((a) => a.correct).length;
+  }
+  return [...runs.values()].sort((x, y) => y.startedAt.localeCompare(x.startedAt));
+}
+
+export type DivisionRun = {
+  runId: string;
+  startedAt: string;
+  mode: Mode;
+  difficulty: Difficulty;
+  twoDigitDivisor: boolean;
+  exercises: Division[];
+  /** Every try, per exercise, in order. */
+  tries: DivisionStep[][];
+  /** Exercises with every step filled in. */
+  done: number;
+  /** Exercises done with every step right on the first try. */
+  perfect: number;
+  /** undefined = interrupted (app closed during the run). */
+  finish?: DivisionFinished;
+};
+
+/** Steps of an exercise that were wrong on the first try. */
+export function stepsWithMistakes(tries: readonly DivisionStep[]): Set<number> {
+  return new Set(tries.filter((t) => !t.correct).map((t) => t.step));
+}
+
+/** All division runs, newest first. */
+export function summarizeDivisionRuns(entries: readonly Entry[]): DivisionRun[] {
+  const runs = new Map<string, DivisionRun>();
+  for (const e of entries) {
+    if (e.type === 'division_started') {
+      runs.set(e.runId, {
+        runId: e.runId,
+        startedAt: e.at,
+        mode: e.mode,
+        difficulty: e.difficulty,
+        twoDigitDivisor: e.twoDigitDivisor,
+        exercises: e.exercises,
+        tries: e.exercises.map(() => []),
+        done: 0,
+        perfect: 0,
+      });
+    }
+  }
+  for (const e of entries) {
+    if (e.type === 'division_step') runs.get(e.runId)?.tries[e.exercise]?.push(e);
+    if (e.type === 'division_finished') {
+      const r = runs.get(e.runId);
+      if (r) r.finish = e;
+    }
+  }
+  for (const r of runs.values()) {
+    r.tries.forEach((ts, i) => {
+      ts.sort((x, y) => x.step - y.step || x.attempt - y.attempt);
+      const steps = r.exercises[i]!.steps.length;
+      const solved = new Set(ts.filter((t) => t.correct).map((t) => t.step));
+      if (solved.size < steps) return;
+      r.done++;
+      if (stepsWithMistakes(ts).size === 0) r.perfect++;
+    });
   }
   return [...runs.values()].sort((x, y) => y.startedAt.localeCompare(x.startedAt));
 }

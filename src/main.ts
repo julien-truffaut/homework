@@ -1,12 +1,18 @@
 // Screens and wiring. Rules live in sprint.ts, the history format in log.ts.
 import './style.css';
-import { APP_VERSION, BACKUP_REMINDER_DAYS, SCHOOL, SPRINT } from './config';
+import { APP_VERSION, BACKUP_REMINDER_DAYS, DIVISION, SCHOOL, SPRINT } from './config';
+import { dividendDigit, hintFor, makeDivisions, maxDigits, stepText, type Division, type StepKind } from './division';
+import { potenceHtml, type BoxView } from './divisionView';
 import { isCorrect, makeQuestions, tablesFor, timeLimitSeconds, type Difficulty, type Level, type Question } from './sprint';
 import {
   lastBackupAt,
   stamp,
+  stepsWithMistakes,
+  summarizeDivisionRuns,
   summarizeRuns,
   toJsonl,
+  type DivisionFinishReason,
+  type DivisionRun,
   type Entry,
   type FinishReason,
   type Mode,
@@ -63,6 +69,11 @@ if (!(SPRINT.sizes as readonly number[]).includes(size)) size = SPRINT.sizes[0];
 let difficulty: Difficulty = pref('difficulty', 'facile') === 'difficile' ? 'difficile' : 'facile';
 let withTwelve = pref('twelve', 'no') === 'yes';
 let historyTab: Mode = 'reel';
+type Exercise = 'mult' | 'div';
+let exercise: Exercise = pref('exercise', 'mult') === 'div' ? 'div' : 'mult';
+let divSize: number = Number(pref('div.size', '3'));
+if (!(DIVISION.sizes as readonly number[]).includes(divSize)) divSize = DIVISION.sizes[1];
+let twoDigitDivisor = pref('div.two', 'no') === 'yes';
 
 // ---------- helpers ----------
 
@@ -93,7 +104,7 @@ function errorBanner(): string {
 // ---------- home ----------
 
 function backupReminder(): string {
-  if (summarizeRuns(entries).length === 0) return '';
+  if (summarizeRuns(entries).length === 0 && summarizeDivisionRuns(entries).length === 0) return '';
   const last = lastBackupAt(entries);
   const ageDays = last ? (Date.now() - Date.parse(last)) / 86_400_000 : Infinity;
   if (ageDays < BACKUP_REMINDER_DAYS) return '';
@@ -102,16 +113,31 @@ function backupReminder(): string {
 }
 
 function showHome(): void {
-  const sizes = SPRINT.sizes
-    .map(
-      (s) => `<button class="choice ${s === size ? 'on' : ''}" data-size="${s}">
+  const isDiv = exercise === 'div';
+  const sizes = isDiv
+    ? DIVISION.sizes
+        .map(
+          (s) => `<button class="choice ${s === divSize ? 'on' : ''}" data-size="${s}">
+        <span class="big">${s}</span><span class="small">${s === 1 ? 'division' : 'divisions'}</span></button>`,
+        )
+        .join('')
+    : SPRINT.sizes
+        .map(
+          (s) => `<button class="choice ${s === size ? 'on' : ''}" data-size="${s}">
         <span class="big">${s}</span><span class="small">${fmtDuration(timeLimitSeconds(s, mode))}</span></button>`,
-    )
-    .join('');
+        )
+        .join('');
+  const option = isDiv
+    ? `<label class="link"><input type="checkbox" id="option" ${twoDigitDivisor ? 'checked' : ''}> diviseur à 2 chiffres</label>`
+    : `<label class="link"><input type="checkbox" id="option" ${withTwelve ? 'checked' : ''}> table de 12</label>`;
   app.innerHTML = `
     <main class="home">
       ${errorBanner()}${backupReminder()}
-      <h1>Multiplications ⚡</h1>
+      <div class="tabs">
+        <button class="tab ${!isDiv ? 'on' : ''}" data-exercise="mult">Multiplications ⚡</button>
+        <button class="tab ${isDiv ? 'on' : ''}" data-exercise="div">Divisions ➗</button>
+      </div>
+      <h1>${isDiv ? 'Divisions posées ➗' : 'Multiplications ⚡'}</h1>
       <div class="row">
         <button class="choice ${mode === 'essai' ? 'on' : ''}" data-mode="essai">Essai</button>
         <button class="choice ${mode === 'reel' ? 'on' : ''}" data-mode="reel">Pour de vrai</button>
@@ -125,10 +151,17 @@ function showHome(): void {
       <footer>
         <button class="link" id="history">Historique</button>
         <button class="link" id="backup">Sauvegarder</button>
-        <label class="link"><input type="checkbox" id="twelve" ${withTwelve ? 'checked' : ''}> table de 12</label>
+        ${option}
       </footer>
       <div class="version">v${APP_VERSION}</div>
     </main>`;
+  app.querySelectorAll<HTMLElement>('[data-exercise]').forEach((el) =>
+    el.addEventListener('click', () => {
+      exercise = el.dataset.exercise === 'div' ? 'div' : 'mult';
+      setPref('exercise', exercise);
+      showHome();
+    }),
+  );
   app.querySelectorAll<HTMLElement>('[data-mode]').forEach((el) =>
     el.addEventListener('click', () => {
       mode = el.dataset.mode === 'reel' ? 'reel' : 'essai';
@@ -138,8 +171,13 @@ function showHome(): void {
   );
   app.querySelectorAll<HTMLElement>('[data-size]').forEach((el) =>
     el.addEventListener('click', () => {
-      size = Number(el.dataset.size);
-      setPref('size', String(size));
+      if (isDiv) {
+        divSize = Number(el.dataset.size);
+        setPref('div.size', String(divSize));
+      } else {
+        size = Number(el.dataset.size);
+        setPref('size', String(size));
+      }
       showHome();
     }),
   );
@@ -150,12 +188,18 @@ function showHome(): void {
       showHome();
     }),
   );
-  on('#start', startRun);
+  on('#start', isDiv ? startDivision : startRun);
   on('#history', showHistory);
   on('#backup', () => void saveBackup());
-  app.querySelector<HTMLInputElement>('#twelve')!.addEventListener('change', (ev) => {
-    withTwelve = (ev.target as HTMLInputElement).checked;
-    setPref('twelve', withTwelve ? 'yes' : 'no');
+  app.querySelector<HTMLInputElement>('#option')!.addEventListener('change', (ev) => {
+    const checked = (ev.target as HTMLInputElement).checked;
+    if (isDiv) {
+      twoDigitDivisor = checked;
+      setPref('div.two', checked ? 'yes' : 'no');
+    } else {
+      withTwelve = checked;
+      setPref('twelve', checked ? 'yes' : 'no');
+    }
   });
 }
 
@@ -337,17 +381,30 @@ function showEnd(l: Live, reason: FinishReason): void {
 // ---------- history ----------
 
 function showHistory(): void {
-  const runs = summarizeRuns(entries).filter((r) => r.mode === historyTab);
-  const rows = runs
-    .map(
-      (r) => `<li><button class="runrow" data-run="${r.runId}">
+  const sprints = summarizeRuns(entries)
+    .filter((r) => r.mode === historyTab)
+    .map((r) => ({
+      at: r.startedAt,
+      html: `<li><button class="runrow" data-run="${r.runId}">
         <span>${fmtDate(r.startedAt)}</span>
-        <span class="tag ${r.mode}">${DIFFICULTY_LABEL[r.difficulty]}</span>
+        <span class="tag ${r.mode}">⚡ ${DIFFICULTY_LABEL[r.difficulty]}</span>
         <span class="runscore">${r.score} / ${r.size}</span>
         <span class="small">${r.finish ? '' : 'interrompu'}</span>
       </button></li>`,
-    )
-    .join('');
+    }));
+  const divs = summarizeDivisionRuns(entries)
+    .filter((r) => r.mode === historyTab)
+    .map((r) => ({
+      at: r.startedAt,
+      html: `<li><button class="runrow" data-divrun="${r.runId}">
+        <span>${fmtDate(r.startedAt)}</span>
+        <span class="tag ${r.mode}">➗ ${DIFFICULTY_LABEL[r.difficulty]}${r.twoDigitDivisor ? ' · 2 ch.' : ''}</span>
+        <span class="runscore">${r.perfect} / ${r.exercises.length}</span>
+        <span class="small">${r.finish ? 'sans faute' : 'interrompu'}</span>
+      </button></li>`,
+    }));
+  const runs = [...sprints, ...divs].sort((x, y) => y.at.localeCompare(x.at));
+  const rows = runs.map((r) => r.html).join('');
   const tab = (m: Mode, label: string) =>
     `<button class="tab ${historyTab === m ? 'on' : ''}" data-tab="${m}">${label}</button>`;
   app.innerHTML = `
@@ -371,6 +428,12 @@ function showHistory(): void {
     el.addEventListener('click', () => {
       const run = summarizeRuns(entries).find((r) => r.runId === el.dataset.run);
       if (run) showRun(run);
+    }),
+  );
+  app.querySelectorAll<HTMLElement>('[data-divrun]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const run = summarizeDivisionRuns(entries).find((r) => r.runId === el.dataset.divrun);
+      if (run) showDivisionRun(run);
     }),
   );
 }
@@ -397,6 +460,304 @@ function showRun(r: Run): void {
       <p class="note">${fmtDate(r.startedAt)} · ${fmtDuration(r.timeLimitSec)} · ${end}</p>
       <table class="answers"><thead><tr><th>#</th><th>Calcul</th><th>Niveau</th><th>Réponse</th><th></th><th>Temps</th></tr></thead>
       <tbody>${rows}</tbody></table>
+    </main>`;
+  on('#back', showHistory);
+}
+
+// ---------- division posée ----------
+
+const STEP_LABEL: Record<StepKind, string> = {
+  quotient: 'chiffre du quotient',
+  product: 'produit',
+  remainder: 'reste',
+  bring_down: 'chiffre abaissé',
+};
+const STEP_PROMPT: Record<StepKind, string> = {
+  quotient: 'Écris le chiffre du quotient.',
+  product: 'Écris le produit.',
+  remainder: 'Écris le reste.',
+  bring_down: 'Abaisse le chiffre suivant : touche-le en haut ⬆️',
+};
+
+/** How a step's answer reads to him: the tapped digit for a bring-down, the number otherwise. */
+function answerText(d: Division, kind: StepKind, answer: number): string {
+  return kind === 'bring_down' ? dividendDigit(d, answer) : String(answer);
+}
+
+type DivLive = {
+  runId: string;
+  mode: Mode;
+  difficulty: Difficulty;
+  exercises: Division[];
+  index: number;
+  /** Current step in the current exercise. */
+  step: number;
+  typed: string;
+  /** Wrong tries on the current step. */
+  wrong: number;
+  /** Steps of the current exercise that had a mistake. */
+  mistakes: Set<number>;
+  hint: { ok: boolean; text: string } | null;
+  shownAt: number;
+  perfect: number;
+  done: number;
+  /** Current exercise finished, waiting for "Suivant". */
+  solved: boolean;
+  /** Bring-down step just done: its digit slides down once. */
+  dropped: number | null;
+};
+let divLive: DivLive | null = null;
+
+function startDivision(): void {
+  const exercises = makeDivisions(Math.random, divSize, difficulty, twoDigitDivisor);
+  const runId = uuid();
+  record({
+    type: 'division_started',
+    runId,
+    skill: { id: DIVISION.skillId, version: DIVISION.skillVersion },
+    mode,
+    difficulty,
+    twoDigitDivisor,
+    exercises,
+  });
+  divLive = {
+    runId,
+    mode,
+    difficulty,
+    exercises,
+    index: 0,
+    step: 0,
+    typed: '',
+    wrong: 0,
+    mistakes: new Set(),
+    hint: null,
+    shownAt: performance.now(),
+    perfect: 0,
+    done: 0,
+    solved: false,
+    dropped: null,
+  };
+  renderDivision();
+}
+
+function divBoxes(l: DivLive): BoxView[] {
+  const d = l.exercises[l.index]!;
+  const out: BoxView[] = [];
+  for (let i = 0; i < d.steps.length && (i <= l.step || l.solved); i++) {
+    const done = i < l.step || l.solved;
+    const step = d.steps[i]!;
+    if (!done && step.kind === 'bring_down') {
+      out.push({ text: '' }); // nothing to show until he taps the digit
+      continue;
+    }
+    let cls = done ? (l.mistakes.has(i) ? 'bad' : '') : `cur${l.wrong > 0 ? ' retry' : ''}`;
+    if (done && i === l.dropped) cls += ' drop';
+    out.push({ text: done ? stepText(d, step) : l.typed, cls });
+  }
+  return out;
+}
+
+function renderDivision(): void {
+  if (!divLive) return;
+  const l = divLive;
+  const d = l.exercises[l.index]!;
+  const step = l.solved ? null : d.steps[l.step]!;
+  const tapping = step?.kind === 'bring_down';
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK']
+    .map((k) => `<button class="key ${k === 'OK' ? 'ok' : ''}" data-key="${k}">${k}</button>`)
+    .join('');
+  const last = l.index + 1 >= l.exercises.length;
+  const side = l.solved
+    ? `<div class="solved">
+        <p class="big-ok">${l.mistakes.size === 0 ? 'Sans faute ! ⭐' : 'Terminé ✓'}</p>
+        <p>${d.dividend} = ${d.divisor} × ${d.quotient} + ${d.remainder}</p>
+        <p class="small">quotient ${d.quotient}, reste ${d.remainder}</p>
+        <button class="go" id="next">${last ? 'Fini !' : 'Suivant →'}</button>
+      </div>`
+    : `<div class="keypad ${tapping ? 'off' : ''}">${keys}</div>`;
+  const hint = l.hint
+    ? `<div class="feedback ${l.hint.ok ? 'good' : 'bad'}">${l.hint.text}</div>`
+    : `<div class="feedback">${step ? STEP_PROMPT[step.kind] : ''}</div>`;
+  const opts = tapping
+    ? { tappable: true, pointCol: l.wrong >= DIVISION.wrongBeforeAnswer ? step.value : undefined }
+    : {};
+  app.innerHTML = `
+    <main class="run divrun">
+      <header>
+        <button class="link" id="stop">Arrêter</button>
+        <span class="tag">${l.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[l.difficulty]}</span>
+        <span class="progress">${l.index + 1} / ${l.exercises.length}</span>
+      </header>
+      ${hint}
+      <div class="work">
+        ${potenceHtml(d, divBoxes(l), opts)}
+        ${side}
+      </div>
+    </main>`;
+  app.querySelectorAll<HTMLElement>('[data-key]').forEach((el) =>
+    el.addEventListener('click', () => divPress(el.dataset.key!)),
+  );
+  if (tapping) {
+    app.querySelectorAll<HTMLElement>('.cell.tap').forEach((el) =>
+      el.addEventListener('click', () => divSubmit(Number(el.dataset.col))),
+    );
+  }
+  l.dropped = null; // animate a brought-down digit only once
+  on('#next', nextDivision);
+  on('#stop', () => finishDivision('stopped'));
+}
+
+function divPress(k: string): void {
+  if (!divLive) return;
+  const l = divLive;
+  if (l.solved) {
+    if (k === 'OK') nextDivision();
+    return;
+  }
+  const d = l.exercises[l.index]!;
+  const step = d.steps[l.step]!;
+  if (step.kind === 'bring_down') return; // he taps the digit instead
+  if (k === 'OK') {
+    if (l.typed !== '') divSubmit(Number(l.typed));
+    return;
+  }
+  const max = maxDigits(d, step);
+  if (k === '⌫') l.typed = l.typed.slice(0, -1);
+  else if (max === 1) l.typed = k;
+  else if (l.typed.length < max) l.typed = l.typed === '0' ? k : l.typed + k;
+  renderDivision();
+}
+
+function divSubmit(value: number): void {
+  if (!divLive) return;
+  const l = divLive;
+  const d = l.exercises[l.index]!;
+  const step = d.steps[l.step]!;
+  const correct = value === step.value;
+  const now = performance.now();
+  const hint = correct ? null : hintFor(d, step, value, l.wrong + 1);
+  record({
+    type: 'division_step',
+    runId: l.runId,
+    exercise: l.index,
+    step: l.step,
+    kind: step.kind,
+    expected: step.value,
+    answer: value,
+    correct,
+    attempt: l.wrong + 1,
+    hint,
+    ms: Math.round(now - l.shownAt),
+  });
+  l.shownAt = now;
+  l.typed = '';
+  if (!correct) {
+    l.wrong++;
+    l.mistakes.add(l.step);
+    l.hint = { ok: false, text: `✗ ${answerText(d, step.kind, value)} : ${hint}` };
+    renderDivision();
+    return;
+  }
+  l.hint = l.wrong > 0 ? { ok: true, text: '✓ Corrigé !' } : null;
+  l.wrong = 0;
+  if (step.kind === 'bring_down') l.dropped = l.step;
+  l.step++;
+  if (l.step >= d.steps.length) {
+    l.solved = true;
+    l.done++;
+    if (l.mistakes.size === 0) l.perfect++;
+    l.hint = null;
+  }
+  renderDivision();
+}
+
+function nextDivision(): void {
+  if (!divLive) return;
+  const l = divLive;
+  if (l.index + 1 >= l.exercises.length) {
+    finishDivision('all_done');
+    return;
+  }
+  l.index++;
+  l.step = 0;
+  l.typed = '';
+  l.wrong = 0;
+  l.mistakes = new Set();
+  l.hint = null;
+  l.solved = false;
+  l.shownAt = performance.now();
+  renderDivision();
+}
+
+function finishDivision(reason: DivisionFinishReason): void {
+  if (!divLive) return;
+  const l = divLive;
+  divLive = null;
+  record({
+    type: 'division_finished',
+    runId: l.runId,
+    reason,
+    perfect: l.perfect,
+    done: l.done,
+    total: l.exercises.length,
+  });
+  const note = l.mode === 'essai' ? `<p class="note">C'était un essai : ça ne compte pas.</p>` : '';
+  app.innerHTML = `
+    <main class="end">
+      ${errorBanner()}
+      <p class="why">${reason === 'all_done' ? 'Tout fini !' : 'Arrêté.'}</p>
+      <div class="score">${l.perfect} / ${l.exercises.length}</div>
+      <p class="why">sans faute${l.done > l.perfect ? ` · ${l.done - l.perfect} corrigée${l.done - l.perfect > 1 ? 's' : ''}` : ''}</p>
+      ${note}
+      <div class="row">
+        <button class="go" id="again">Rejouer</button>
+        <button class="choice" id="home">Accueil</button>
+      </div>
+    </main>`;
+  on('#again', startDivision);
+  on('#home', showHome);
+}
+
+function showDivisionRun(r: DivisionRun): void {
+  const parts = r.exercises
+    .map((d, i) => {
+      const tries = r.tries[i]!;
+      const bad = stepsWithMistakes(tries);
+      const reached = new Set(tries.filter((t) => t.correct).map((t) => t.step));
+      const boxes: BoxView[] = d.steps.map((s, k) =>
+        reached.has(k) ? { text: stepText(d, s), cls: bad.has(k) ? 'bad' : '' } : { text: '' },
+      );
+      // Only draw up to the last step he got to.
+      let lastReached = -1;
+      reached.forEach((k) => (lastReached = Math.max(lastReached, k)));
+      const shown = boxes.map((b, k) => (k <= lastReached ? b : undefined));
+      const wrongs = tries
+        .filter((t) => !t.correct)
+        .map(
+          (t) =>
+            `<li>${STEP_LABEL[t.kind]} : ${answerText(d, t.kind, t.answer)} au lieu de ${answerText(d, t.kind, t.expected)}</li>`,
+        )
+        .join('');
+      const status =
+        reached.size < d.steps.length ? 'pas fini' : bad.size === 0 ? 'sans faute ⭐' : `${bad.size} étape${bad.size > 1 ? 's' : ''} à corriger`;
+      const secs = Math.round(tries.reduce((s, t) => s + t.ms, 0) / 1000);
+      return `<section class="divdetail">
+        <h3>${d.dividend} ÷ ${d.divisor} <span class="small">${status} · ${fmtDuration(secs)}</span></h3>
+        ${potenceHtml(d, shown)}
+        ${wrongs ? `<ul class="wrongs">${wrongs}</ul>` : ''}
+      </section>`;
+    })
+    .join('');
+  const end = r.finish ? { all_done: 'tout fini', stopped: 'arrêté' }[r.finish.reason] : 'interrompu';
+  app.innerHTML = `
+    <main class="history">
+      <header>
+        <button class="link" id="back">← Historique</button>
+        <h2>${r.perfect} / ${r.exercises.length} sans faute</h2>
+        <span class="tag ${r.mode}">${r.mode === 'essai' ? 'Essai' : 'Pour de vrai'} · ${DIFFICULTY_LABEL[r.difficulty]}</span>
+      </header>
+      <p class="note">${fmtDate(r.startedAt)} · divisions posées${r.twoDigitDivisor ? ' (diviseur à 2 chiffres)' : ''} · ${end}</p>
+      ${parts}
     </main>`;
   on('#back', showHistory);
 }
@@ -431,10 +792,10 @@ async function saveBackup(): Promise<void> {
 // ---------- keyboard (handy when testing on the Mac) ----------
 
 document.addEventListener('keydown', (ev) => {
-  if (!live) return;
-  if (/^[0-9]$/.test(ev.key)) press(ev.key);
-  else if (ev.key === 'Backspace') press('⌫');
-  else if (ev.key === 'Enter') press('OK');
+  const k = /^[0-9]$/.test(ev.key) ? ev.key : ev.key === 'Backspace' ? '⌫' : ev.key === 'Enter' ? 'OK' : null;
+  if (k === null) return;
+  if (live) press(k);
+  else if (divLive) divPress(k);
 });
 
 // ---------- start ----------

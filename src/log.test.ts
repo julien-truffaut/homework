@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { lastBackupAt, parseJsonl, stamp, summarizeRuns, toJsonl, type Entry, type NewEntry } from './log';
+import { solve } from './division';
+import { lastBackupAt, parseJsonl, stamp, summarizeDivisionRuns, summarizeRuns, toJsonl, type Entry, type NewEntry } from './log';
 
 const ctx = { tz: 'Europe/Vienna', appVersion: 'test', school: { year: '2026-27', class: 'CM1' } };
 let n = 0;
@@ -90,5 +91,58 @@ describe('backup file', () => {
     const text = toJsonl(entries);
     expect(text.trim().split('\n')).toHaveLength(entries.length);
     expect(parseJsonl(text)).toEqual(entries);
+  });
+});
+
+describe('summarizeDivisionRuns', () => {
+  const ex = [solve(7456, 6), solve(845, 5)];
+  function step(exercise: number, step: number, answer: number, attempt = 1): Entry {
+    const s = ex[exercise]!.steps[step]!;
+    return at(30, {
+      type: 'division_step',
+      runId: 'd1',
+      exercise,
+      step,
+      kind: s.kind,
+      expected: s.value,
+      answer,
+      correct: answer === s.value,
+      attempt,
+      hint: answer === s.value ? null : 'hint',
+      ms: 1000,
+    });
+  }
+  const start = at(30, {
+    type: 'division_started',
+    runId: 'd1',
+    skill: { id: 'division-posee', version: 1 },
+    mode: 'reel',
+    difficulty: 'difficile',
+    twoDigitDivisor: false,
+    exercises: ex,
+  });
+
+  it('counts a division as perfect only if every step was right the first time', () => {
+    const tries: Entry[] = [];
+    ex[0]!.steps.forEach((s, i) => tries.push(step(0, i, s.value)));
+    ex[1]!.steps.forEach((s, i) => {
+      if (i === 1) tries.push(step(1, i, s.value + 1));
+      tries.push(step(1, i, s.value, i === 1 ? 2 : 1));
+    });
+    const [r] = summarizeDivisionRuns([start, ...tries]);
+    expect(r!.done).toBe(2);
+    expect(r!.perfect).toBe(1);
+    expect(r!.tries[1]).toHaveLength(ex[1]!.steps.length + 1);
+    expect(r!.finish).toBeUndefined();
+  });
+
+  it('does not count an unfinished division as done', () => {
+    const [r] = summarizeDivisionRuns([start, step(0, 0, 1), step(0, 1, 6)]);
+    expect(r!.done).toBe(0);
+  });
+
+  it('ignores division entries in sprint summaries and vice versa', () => {
+    expect(summarizeRuns([start])).toEqual([]);
+    expect(summarizeDivisionRuns(run('r1', 0, 'reel', [12]))).toEqual([]);
   });
 });

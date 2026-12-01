@@ -1,6 +1,6 @@
 # Homework app: design
 
-Status: design only, nothing built yet. Last updated 2026-11-15.
+Status: multiplication sprint and division posée built. Last updated 2026-12-01.
 
 ## Goal
 
@@ -102,6 +102,33 @@ One line for each digit of the multiplier, each with its own retenues, then the 
 ```
 
 For now we only support the standard French school method (units digit first).
+
+### Division (built, v0.5)
+
+The *potence*, as in the Wikipedia picture: dividend on the left, divisor on the right, quotient under the divisor, each product subtracted under the dividend.
+
+```
+  7 4 5 6 | 6
+− 6       |--------
+  -       | 1 2 4 2
+  1 4           ← remainder 1, then the 4 is brought down
+− 1 2
+  ---
+    2 5
+  − 2 4
+    ---
+      1 6
+    − 1 2
+      ---
+        4
+```
+
+- **Steps:** each cycle is: quotient digit, product, remainder (each one number typed on the keypad, checked on OK), then **bring down**: he taps the next digit of the dividend and it slides down next to the remainder. Doing it himself is the point, so he remembers it on paper. The last cycle has no bring down. The product is always written, "−0" included.
+- **Mistakes:** a wrong step gets a hint that fits it ("Trop grand : 3 × 6 = 18, c'est plus que 14", "Calcule 14 − 12.", "Ce chiffre est déjà utilisé. Prends le suivant."). For a bring down, the second hint also points at the right digit. The second wrong try gives the answer. He must type the right value to go on, so everything below stays consistent. A step counts as a mistake if the first try was wrong.
+- **Score:** divisions *sans faute* (every step right the first time). No timer.
+- **Levels:** Facile 3-digit ÷ 1-digit, Difficile 4-digit ÷ 1-digit. Option: divisor with 2 digits (11–99). Always at least two cycles.
+- **Recorded:** the full exercise with every expected step at the start (`division_started`), every try at every step (`division_step`: answer, expected, attempt, hint shown, time; for a bring down, answer and expected are dividend columns, 0 = leftmost), and the end (`division_finished`).
+- **Essai / Pour de vrai:** same screen, same hints; essai is recorded but doesn't count.
 
 ### Fractions
 

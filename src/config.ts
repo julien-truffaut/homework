@@ -32,5 +32,22 @@ export const SPRINT = {
   },
 } as const;
 
+export const DIVISION = {
+  /** Permanent skill ID: never reuse. Bump the version if the exercise changes meaning. */
+  skillId: 'division-posee',
+  skillVersion: 1,
+  /** Number of divisions in a session. No timer: the process matters, not speed. */
+  sizes: [1, 3, 5] as const,
+  /** Divisor range (inclusive), by the "diviseur à 2 chiffres" option. */
+  divisor: { oneDigit: [2, 9], twoDigits: [11, 99] },
+  /** Digits in the dividend, by switch position and divisor size. */
+  dividendDigits: {
+    facile: { oneDigit: 3, twoDigits: 3 },
+    difficile: { oneDigit: 4, twoDigits: 4 },
+  },
+  /** After this many wrong tries on a step, the hint gives the answer. */
+  wrongBeforeAnswer: 2,
+} as const;
+
 /** Show the backup reminder when the last backup is older than this. */
 export const BACKUP_REMINDER_DAYS = 7;
