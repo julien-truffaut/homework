@@ -1,6 +1,10 @@
 # Progress
 
-## Status (2026-12-01)
+## Status (2026-12-05)
+
+**v0.9: one table on its own.** On the Multiplications home screen he can pick « Toutes » or one table (× 2 … × 9, × 12 when « table de 12 » is ticked). With × 7 every question is 7 × n, n random from 0 to 10, with the same Facile / Difficile proportions. History shows « × 7 ».
+
+**v0.8: conjugaison** shows the tense in a big coloured label; score is 1 point per subject right the first time (out of 6 per verb).
 
 **v0.7: no more Essai / Pour de vrai.** One way to do each exercise; the history is a single list.
 
@@ -8,7 +12,7 @@
 - Third tab on the home screen: Conjugaison ✏️
 - Tense chosen on the home screen (présent, imparfait, passé composé) or « Au hasard » (a random tense per verb, the default), then random verbs; he types the verb for je, tu, il/elle, nous, vous, ils/elles with the iPad keyboard (autocorrect off)
 - Each line checked on Return; wrong → hint that fits the mistake (accents, ending, auxiliary, agreement…), 2nd wrong → the answer, he types it to go on
-- Facile = regular verbs (-er, -ger/-cer included, and -ir like finir), Difficile = irregular verbs (être, avoir, aller, faire…); about 50 verbs each; 1 · 3 · 5 verbs per session, score = verbs sans faute
+- Facile = regular verbs (-er, -ger/-cer included, and -ir like finir), Difficile = irregular verbs (être, avoir, aller, faire…); about 50 verbs each; 1 · 3 · 5 verbs per session, score = 1 point per subject right the first time
 - History shows each verb's lines with his wrong tries
 
 **v0.5: division posée** (new, not tried on the iPad yet)
@@ -47,4 +51,6 @@
 - 2026-12-01 Division: always write the product, even "−0" when the quotient digit is 0 (as in the Wikipedia picture).
 - 2026-12-01 Conjugaison: Facile means regular, Difficile means irregular. Conjugations come from rules + hand-written tables, all checked by tests (no AI). He types only the verb; typing the pronoun too is accepted. Accents count. With être, both agreements are right (allé / allée).
 - 2026-12-01 Essai / Pour de vrai removed from all exercises: every run counts, the sprint always runs at school pace with no feedback during the run. Old essai runs stay in the history, marked « essai ». New entries keep the `mode` field, always 'reel'.
+- 2026-12-01 Conjugaison score: 1 point per subject right on the first try (was 1 per verb sans faute). `conjugaison_finished` gets new fields `score` and `lines`; older runs are scored from their recorded tries.
 - Deferred until v1 works: points/rewards, session length.
+- 2026-12-05 Multiplication: a single table can be practised on its own, always written table first (7 × 4, never 4 × 7). Recorded through the existing `tables` field ([7]), no new field.

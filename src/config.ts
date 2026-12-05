@@ -14,6 +14,8 @@ export const SPRINT = {
   secondsPerQuestion: 2.4,
   baseTables: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   extraTable: 12,
+  /** Tables he can pick to practise on their own ("que la table de 7"). 12 is offered when "table de 12" is ticked. */
+  focusTables: [2, 3, 4, 5, 6, 7, 8, 9],
   /** The other factor goes from 0 to this. */
   maxFactor: 10,
   maxAnswerDigits: 3,

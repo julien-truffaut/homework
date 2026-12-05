@@ -49,6 +49,7 @@ Modelled on the school sheet "100 calculs en 4 minutes": as many correct multipl
 
 - **Size:** 25, 50 or 100 questions, at the school pace of 2.4 s per question: 1 min, 2 min, 4 min.
 - **Questions:** one factor from the tables 0 to 10 (×12 as an option), the other from 0 to 10, random order, never the same question twice in a row.
+- **One table on its own (v0.9):** « Toutes » or one table from × 2 to × 9 (× 12 with the option). Then every question is that table first: 7 × 4, 7 × 9, 7 × 0… with n from 0 to 10, drawn with the same Facile / Difficile proportions (Difficile asks mostly 7 × 6 to 7 × 9).
 - **Difficulty switch: Facile / Difficile.** Each fact has a general level:
   - *Très facile*: ×0 or ×10 (3 × 0, 10 × 7)
   - *Facile*: otherwise, ×1, ×2 or ×5 (2 × 3, 5 × 7)
@@ -158,7 +159,8 @@ ils / elles allaient
 - **Where the answers come from:** rules for regular verbs, hand-written présent tables for irregular ones. The imparfait is built from "nous" at the présent (nous faisons → je faisais; être → j'étais). The passé composé is avoir or être at the présent + the participle. Tests check every verb in every tense.
 - **What he types:** only the verb ("allais", "suis allé"); the pronoun is shown, with "j'" before a vowel. Typing the pronoun too is accepted. Case and extra spaces don't matter; **accents do**. With être, the participle agrees, so both "allé" and "allée" are right for je / tu / il-elle, "allés" or "allées" for nous / ils-elles, any of them for vous.
 - **Mistakes:** each line is checked on Return. A wrong line gets a hint that fits it: accents only ("Presque ! Regarde bien les accents."), ending ("Avec « tu », le verbe finit par -s"), imparfait stem ("Pars de « nous faisons »…"), passé composé auxiliary or agreement. The second wrong try gives the answer; he types it to go on. A line counts as a mistake if the first try was wrong.
-- **Score:** verbs *sans faute*. No timer.
+- **The tense stands out:** shown in a big coloured label (présent green, imparfait orange, passé composé purple), and the text box takes the same colour.
+- **Score:** 1 point per line (subject) right on the first try, out of 6 per verb (18 for 3 verbs). Verbs *sans faute* are mentioned too. No timer.
 - **Recorded:** the tense and the full exercises with every accepted answer (`conjugaison_started`), every try exactly as typed (`conjugaison_answered`), and the end (`conjugaison_finished`).
 - **Input:** the iPad keyboard, with autocorrect, capitals and spellcheck turned off so it never fixes his spelling. The text box stays the same from line to line so the keyboard stays open.
 

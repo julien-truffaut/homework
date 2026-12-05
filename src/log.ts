@@ -141,6 +141,10 @@ export type ConjugaisonFinished = Base & {
   perfect: number;
   done: number;
   total: number;
+  /** Added in v0.8: points, 1 per line (subject) right on the first try. */
+  score?: number;
+  /** Added in v0.8: number of lines in the session (6 per verb), what `score` is out of. */
+  lines?: number;
 };
 
 export type Entry =
@@ -171,6 +175,8 @@ export type Run = {
   difficulty: Difficulty;
   size: number;
   timeLimitSec: number;
+  /** Tables the questions came from. A single one = he practised that table on its own. */
+  tables: number[];
   answers: SprintAnswered[];
   score: number;
   /** undefined = interrupted (app closed during the run). */
@@ -189,6 +195,7 @@ export function summarizeRuns(entries: readonly Entry[]): Run[] {
         difficulty: e.difficulty ?? 'facile',
         size: e.size,
         timeLimitSec: e.timeLimitSec,
+        tables: e.tables,
         answers: [],
         score: 0,
       });
@@ -278,9 +285,18 @@ export type ConjugaisonRun = {
   tries: ConjugaisonAnswered[][];
   done: number;
   perfect: number;
+  /** 1 point per line (subject) right on the first try. */
+  score: number;
+  /** All lines of the session: what `score` is out of. */
+  lines: number;
   /** undefined = interrupted (app closed during the run). */
   finish?: ConjugaisonFinished;
 };
+
+/** Points: lines whose first try was right. */
+export function conjugaisonPoints(tries: readonly ConjugaisonAnswered[]): number {
+  return tries.filter((t) => t.attempt === 1 && t.correct).length;
+}
 
 /** All conjugaison runs, newest first. */
 export function summarizeConjugaisonRuns(entries: readonly Entry[]): ConjugaisonRun[] {
@@ -296,6 +312,8 @@ export function summarizeConjugaisonRuns(entries: readonly Entry[]): Conjugaison
         tries: e.exercises.map(() => []),
         done: 0,
         perfect: 0,
+        score: 0,
+        lines: e.exercises.reduce((n, c) => n + c.lines.length, 0),
       });
     }
   }
@@ -309,6 +327,7 @@ export function summarizeConjugaisonRuns(entries: readonly Entry[]): Conjugaison
   for (const r of runs.values()) {
     r.tries.forEach((ts, i) => {
       ts.sort((x, y) => x.line - y.line || x.attempt - y.attempt);
+      r.score += conjugaisonPoints(ts);
       const solved = new Set(ts.filter((t) => t.correct).map((t) => t.line));
       if (solved.size < r.exercises[i]!.lines.length) return;
       r.done++;

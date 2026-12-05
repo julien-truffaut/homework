@@ -146,6 +146,8 @@ main.divrun { max-width: 1100px; }
 
 /* conjugaison */
 .choice.compact { min-width: 0; padding: 14px 20px; font-size: 24px; }
+.row.tables { gap: 8px; }
+.row.tables .choice.compact { padding: 12px 14px; font-size: 22px; }
 .conjrun { gap: 14px; }
 .conjhead { font-size: 40px; text-align: center; }
 .conjhead .verb { font-weight: 800; color: var(--accent); }
@@ -164,3 +166,14 @@ main.divrun { max-width: 1100px; }
 }
 .go.small { padding: 12px 24px; font-size: 24px; border-radius: 16px; }
 .answers td.wrongs { color: var(--bad); }
+/* each tense has its own colour, so he can't miss which one he is on */
+.tense-present { --tense: #16a34a; --tense-soft: #dcfce7; }
+.tense-imparfait { --tense: #ea580c; --tense-soft: #ffedd5; }
+.tense-passe_compose { --tense: #9333ea; --tense-soft: #f3e8ff; }
+.conjhead { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.tensebadge {
+  background: var(--tense); color: white; font-weight: 800; font-size: 34px;
+  padding: 6px 26px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.03em;
+}
+.conjform input { border-color: var(--tense, var(--accent)); background: var(--tense-soft, white); }
+.conjform input:focus { outline: 3px solid var(--tense, var(--accent)); outline-offset: 1px; }

@@ -17,6 +17,7 @@ import { isCorrect, makeQuestions, tablesFor, timeLimitSeconds, type Difficulty,
 import {
   lastBackupAt,
   stamp,
+  conjugaisonPoints,
   stepsWithMistakes,
   summarizeConjugaisonRuns,
   summarizeDivisionRuns,
@@ -81,6 +82,12 @@ let size: number = Number(pref('size', '25'));
 if (!(SPRINT.sizes as readonly number[]).includes(size)) size = SPRINT.sizes[0];
 let difficulty: Difficulty = pref('difficulty', 'facile') === 'difficile' ? 'difficile' : 'facile';
 let withTwelve = pref('twelve', 'no') === 'yes';
+/** One table on its own, or null for all of them. */
+let focusTable: number | null = pref('table', 'all') === 'all' ? null : Number(pref('table', 'all'));
+function focusChoices(): number[] {
+  return withTwelve ? [...SPRINT.focusTables, SPRINT.extraTable] : [...SPRINT.focusTables];
+}
+if (focusTable !== null && !focusChoices().includes(focusTable)) focusTable = null;
 type Exercise = 'mult' | 'div' | 'conj';
 const EXERCISES: readonly Exercise[] = ['mult', 'div', 'conj'];
 function asExercise(s: string | undefined): Exercise {
@@ -119,6 +126,10 @@ function essaiTag(m: Mode): string {
 const DIFFICULTY_LABEL: Record<Difficulty, string> = { facile: 'Facile', difficile: 'Difficile' };
 const LEVEL_LABEL: Record<Level, string> = { tres_facile: 'TF', facile: 'F', moyen: 'M', difficile: 'D' };
 
+/** "× 7 · " when he practised one table on its own. */
+function tableTag(tables: readonly number[]): string {
+  return tables.length === 1 ? `× ${tables[0]} · ` : '';
+}
 function q2s(q: Pick<Question, 'a' | 'b'>): string {
   return `${q.a} × ${q.b}`;
 }
@@ -193,7 +204,14 @@ function showHome(): void {
               (t) =>
                 `<button class="choice compact ${t === conjTense ? 'on' : ''}" data-tense="${t}">${TENSE_BUTTON[t]}</button>`,
             ).join('')}</div>`
-          : ''
+          : isDiv
+          ? ''
+          : `<div class="row tables">
+              <button class="choice compact ${focusTable === null ? 'on' : ''}" data-table="all">Toutes</button>
+              ${focusChoices()
+                .map((t) => `<button class="choice compact ${t === focusTable ? 'on' : ''}" data-table="${t}">× ${t}</button>`)
+                .join('')}
+            </div>`
       }
       <div class="row">${sizes}</div>
       <div class="row">
@@ -244,6 +262,13 @@ function showHome(): void {
       showHome();
     }),
   );
+  app.querySelectorAll<HTMLElement>('[data-table]').forEach((el) =>
+    el.addEventListener('click', () => {
+      focusTable = el.dataset.table === 'all' ? null : Number(el.dataset.table);
+      setPref('table', focusTable === null ? 'all' : String(focusTable));
+      showHome();
+    }),
+  );
   on('#start', isConj ? startConj : isDiv ? startDivision : startRun);
   on('#history', showHistory);
   on('#backup', () => void saveBackup());
@@ -255,6 +280,11 @@ function showHome(): void {
     } else {
       withTwelve = checked;
       setPref('twelve', checked ? 'yes' : 'no');
+      if (focusTable !== null && !focusChoices().includes(focusTable)) {
+        focusTable = null;
+        setPref('table', 'all');
+      }
+      showHome();
     }
   });
 }
@@ -265,6 +295,7 @@ type Live = {
   runId: string;
   mode: Mode;
   difficulty: Difficulty;
+  tables: number[];
   questions: Question[];
   index: number;
   typed: string;
@@ -277,7 +308,7 @@ type Live = {
 let live: Live | null = null;
 
 function startRun(): void {
-  const tables = tablesFor(withTwelve);
+  const tables = tablesFor(withTwelve, focusTable);
   const questions = makeQuestions(Math.random, size, tables, difficulty);
   const limit = timeLimitSeconds(size);
   const runId = uuid();
@@ -297,6 +328,7 @@ function startRun(): void {
     runId,
     mode,
     difficulty,
+    tables,
     questions,
     index: 0,
     typed: '',
@@ -335,7 +367,7 @@ function renderRun(): void {
     <main class="run">
       <header>
         <button class="link" id="stop">Arrêter</button>
-        <span class="tag">${DIFFICULTY_LABEL[l.difficulty]}</span>
+        <span class="tag">${tableTag(l.tables)}${DIFFICULTY_LABEL[l.difficulty]}</span>
         <span class="progress">${l.index + 1} / ${l.questions.length}</span>
         <span id="clock" class="clock"></span>
       </header>
@@ -428,7 +460,7 @@ function showHistory(): void {
       at: r.startedAt,
       html: `<li><button class="runrow" data-run="${r.runId}">
         <span>${fmtDate(r.startedAt)}</span>
-        <span class="tag">⚡ ${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
+        <span class="tag">⚡ ${tableTag(r.tables)}${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
         <span class="runscore">${r.score} / ${r.size}</span>
         <span class="small">${r.finish ? '' : 'interrompu'}</span>
       </button></li>`,
@@ -449,8 +481,8 @@ function showHistory(): void {
       html: `<li><button class="runrow" data-conjrun="${r.runId}">
         <span>${fmtDate(r.startedAt)}</span>
         <span class="tag">✏️ ${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
-        <span class="runscore">${r.perfect} / ${r.exercises.length}</span>
-        <span class="small">${r.finish ? 'sans faute' : 'interrompu'}</span>
+        <span class="runscore">${r.score} / ${r.lines}</span>
+        <span class="small">${r.finish ? '' : 'interrompu'}</span>
       </button></li>`,
     }));
   const runs = [...sprints, ...divs, ...conjs].sort((x, y) => y.at.localeCompare(x.at));
@@ -502,7 +534,7 @@ function showRun(r: Run): void {
       <header>
         <button class="link" id="back">← Historique</button>
         <h2>${r.score} / ${r.size}</h2>
-        <span class="tag">${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
+        <span class="tag">${tableTag(r.tables)}${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
       </header>
       <p class="note">${fmtDate(r.startedAt)} · ${fmtDuration(r.timeLimitSec)} · ${end}</p>
       <table class="answers"><thead><tr><th>#</th><th>Calcul</th><th>Niveau</th><th>Réponse</th><th></th><th>Temps</th></tr></thead>
@@ -833,6 +865,8 @@ type ConjLive = {
   mistakes: Set<number>;
   hint: { ok: boolean; text: string } | null;
   shownAt: number;
+  /** 1 point per line right on the first try. */
+  score: number;
   perfect: number;
   done: number;
   solved: boolean;
@@ -863,6 +897,7 @@ function startConj(): void {
     mistakes: new Set(),
     hint: null,
     shownAt: performance.now(),
+    score: 0,
     perfect: 0,
     done: 0,
     solved: false,
@@ -886,10 +921,13 @@ function renderConj(): void {
         <span class="tag">${DIFFICULTY_LABEL[l.difficulty]}</span>
         <span class="progress">${l.index + 1} / ${l.exercises.length}</span>
       </header>
-      <div class="conjhead"><span class="verb">${c.infinitive}</span> <span class="tense">${TENSE_INTRO[c.tense]}</span></div>
+      <div class="conjhead tense-${c.tense}">
+        <span class="verb">${c.infinitive}</span>
+        <span class="tensebadge">${TENSE_INTRO[c.tense]}</span>
+      </div>
       <table class="conj"><tbody id="lines"></tbody></table>
       <div class="feedback" id="fb"></div>
-      <form id="conjform" class="conjform" autocomplete="off">
+      <form id="conjform" class="conjform tense-${c.tense}" autocomplete="off">
         <span class="who" id="who"></span>
         <input id="conjin" type="text" lang="fr" autocomplete="off" autocorrect="off" autocapitalize="none"
           spellcheck="false" enterkeyhint="go" />
@@ -981,6 +1019,7 @@ function conjSubmit(text: string): void {
     return;
   }
   l.written[l.line] = verbPart(line, text);
+  if (l.wrong === 0) l.score++;
   l.hint = l.wrong > 0 ? { ok: true, text: '✓ Corrigé !' } : null;
   l.wrong = 0;
   l.line++;
@@ -1021,14 +1060,16 @@ function finishConj(reason: DivisionFinishReason): void {
     perfect: l.perfect,
     done: l.done,
     total: l.exercises.length,
+    score: l.score,
+    lines: l.exercises.reduce((n, c) => n + c.lines.length, 0),
   });
-  const fixed = l.done - l.perfect;
+  const lines = l.exercises.reduce((n, c) => n + c.lines.length, 0);
   app.innerHTML = `
     <main class="end">
       ${errorBanner()}
       <p class="why">${reason === 'all_done' ? 'Tout fini !' : 'Arrêté.'}</p>
-      <div class="score">${l.perfect} / ${l.exercises.length}</div>
-      <p class="why">sans faute${fixed > 0 ? ` · ${fixed} corrigé${fixed > 1 ? 's' : ''}` : ''}</p>
+      <div class="score">${l.score} / ${lines}</div>
+      <p class="why">bonnes réponses du premier coup${l.perfect > 0 ? ` · ${l.perfect} verbe${l.perfect > 1 ? 's' : ''} sans faute ⭐` : ''}</p>
       <div class="row">
         <button class="go" id="again">Rejouer</button>
         <button class="choice" id="home">Accueil</button>
@@ -1060,7 +1101,8 @@ function showConjRun(r: ConjugaisonRun): void {
       if (tries.length === 0) {
         return `<section class="divdetail"><h3>${c.infinitive} ${TENSE_INTRO[c.tense]} <span class="small">pas commencé</span></h3></section>`;
       }
-      const status = !finished ? 'pas fini' : bad === 0 ? 'sans faute ⭐' : `${bad} ligne${bad > 1 ? 's' : ''} à corriger`;
+      const points = `${conjugaisonPoints(tries)} / ${c.lines.length}`;
+      const status = !finished ? `${points} · pas fini` : bad === 0 ? `${points} · sans faute ⭐` : points;
       return `<section class="divdetail">
         <h3>${c.infinitive} ${TENSE_INTRO[c.tense]} <span class="small">${status}</span></h3>
         <table class="answers"><tbody>${rows}</tbody></table>
@@ -1072,7 +1114,7 @@ function showConjRun(r: ConjugaisonRun): void {
     <main class="history">
       <header>
         <button class="link" id="back">← Historique</button>
-        <h2>${r.perfect} / ${r.exercises.length} sans faute</h2>
+        <h2>${r.score} / ${r.lines}</h2>
         <span class="tag">${DIFFICULTY_LABEL[r.difficulty]}${essaiTag(r.mode)}</span>
       </header>
       <p class="note">${fmtDate(r.startedAt)} · conjugaison · ${end}</p>

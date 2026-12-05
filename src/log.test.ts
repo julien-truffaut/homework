@@ -185,10 +185,14 @@ describe('summarizeConjugaisonRuns', () => {
     expect(r!.done).toBe(2);
     expect(r!.perfect).toBe(1);
     expect(r!.tries[1]![0]!.answer).toBe('ai allé');
+    expect(r!.score).toBe(11); // 12 lines, one wrong on the first try
+    expect(r!.lines).toBe(12);
   });
 
   it('does not count an unfinished verb as done', () => {
     const [r] = summarizeConjugaisonRuns([start, answer(0, 0, 'chante')]);
     expect(r!.done).toBe(0);
+    expect(r!.score).toBe(1);
+    expect(r!.lines).toBe(12);
   });
 });

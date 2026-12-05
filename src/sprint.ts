@@ -16,7 +16,9 @@ export function timeLimitSeconds(size: number): number {
   return Math.round(size * SPRINT.secondsPerQuestion);
 }
 
-export function tablesFor(withTwelve: boolean): number[] {
+/** `focus` = one table on its own (e.g. 7: 7 × 0..10 and 0..10 × 7). null = all tables. */
+export function tablesFor(withTwelve: boolean, focus: number | null = null): number[] {
+  if (focus !== null) return [focus];
   return withTwelve ? [...SPRINT.baseTables, SPRINT.extraTable] : [...SPRINT.baseTables];
 }
 
@@ -50,6 +52,13 @@ export function allFacts(tables: readonly number[]): Question[] {
   return out;
 }
 
+/** One table on its own: always the table first, e.g. 7 × 0 … 7 × 10. */
+export function tableFacts(table: number): Question[] {
+  const out: Question[] = [];
+  for (let f = 0; f <= SPRINT.maxFactor; f++) out.push({ a: table, b: f, level: levelOf(table, f) });
+  return out;
+}
+
 function pickFrom<T>(rng: Rng, xs: readonly T[]): T {
   return xs[Math.min(xs.length - 1, Math.floor(rng() * xs.length))]!;
 }
@@ -72,6 +81,7 @@ function same(x: Question, y: Question): boolean {
 
 /**
  * `size` random questions from the chosen tables.
+ * A single table (practised on its own) is always written first: 7 × 4, 7 × 9…
  * The level of each question is drawn from SPRINT.mix[difficulty], then a fact of that level.
  * Avoids asking the same question twice in a row.
  */
@@ -81,7 +91,7 @@ export function makeQuestions(
   tables: readonly number[],
   difficulty: Difficulty = 'facile',
 ): Question[] {
-  const facts = allFacts(tables);
+  const facts = tables.length === 1 ? tableFacts(tables[0]!) : allFacts(tables);
   const groups: Record<Level, Question[]> = { tres_facile: [], facile: [], moyen: [], difficile: [] };
   for (const f of facts) groups[f.level].push(f);
   const pick = (): Question => pickFrom(rng, groups[pickLevel(rng, groups, difficulty)]);

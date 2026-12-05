@@ -24,6 +24,29 @@ describe('tablesFor', () => {
     expect(tablesFor(false)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(tablesFor(true)).toContain(12);
   });
+
+  it('one table on its own', () => {
+    expect(tablesFor(false, 7)).toEqual([7]);
+    expect(tablesFor(true, 12)).toEqual([12]);
+  });
+});
+
+describe('one table on its own', () => {
+  it('always asks 7 × n with n from 0 to 10, and every n comes up', () => {
+    const qs = makeQuestions(seeded(7), 400, [7], 'facile');
+    for (const q of qs) {
+      expect(q.a).toBe(7);
+      expect(q.b).toBeGreaterThanOrEqual(0);
+      expect(q.b).toBeLessThanOrEqual(10);
+    }
+    expect(new Set(qs.map((q) => q.b)).size).toBe(11);
+  });
+
+  it('Difficile asks mostly the hard ones (7 × 6 to 7 × 9)', () => {
+    const qs = makeQuestions(seeded(8), 400, [7], 'difficile');
+    const hard = qs.filter((q) => q.b >= 6 && q.b <= 9).length;
+    expect(hard / qs.length).toBeGreaterThan(0.4);
+  });
 });
 
 describe('makeQuestions', () => {
